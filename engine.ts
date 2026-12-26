@@ -5,12 +5,13 @@ import { pageAction } from "./browser-page.ts";
 import { type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
 import { responsiveShots, verifyPage } from "./responsive-shots.ts";
 import { type SavedTab, SavedTabs } from "./saved-tabs.ts";
-import { Tab, viewport } from "./tab.ts";
+import { SleepingTab, Tab, viewport } from "./tab.ts";
 
 const idleTimeout = 30 * 60 * 1000;
 type Group = {
 	conversation: string;
-	tabs: Tab[];
+	tabs: (Tab | SleepingTab)[];
+	busy: number;
 	active?: Tab;
 	opening?: Promise<boolean>;
 	opened?: boolean;
@@ -47,6 +48,42 @@ class Project {
 	private idleMs: number;
 	private saved: SavedTabs;
 	private saving?: NodeJS.Timeout;
+	private sweep?: NodeJS.Timeout;
+	private sweeping = false;
+
+	async sleepIdleTabs(now: number) {
+		if (this.sweeping) return;
+		this.sweeping = true;
+		try {
+			for (const group of this.groups.values()) {
+				if (!group.opened || group.busy) continue;
+				for (const tab of [...group.tabs]) {
+					if (!(tab instanceof Tab) || tab === group.active || now - tab.inactiveSince < 300_000) continue;
+					const since = tab.inactiveSince;
+					const snapshot = await tab.snapshotForSleep().catch(() => undefined);
+					const index = group.tabs.indexOf(tab);
+					if (
+						!snapshot ||
+						index < 0 ||
+						group.busy ||
+						group.active === tab ||
+						tab.pinned ||
+						since !== tab.inactiveSince ||
+						this.groups.get(group.conversation) !== group
+					)
+						continue;
+					group.tabs[index] = snapshot;
+					tab.stop();
+					await tab.page.close().catch(() => {
+						const at = group.tabs.indexOf(snapshot);
+						if (at >= 0 && !tab.page.isClosed() && !snapshot.waking) group.tabs[at] = tab;
+					});
+				}
+			}
+		} finally {
+			this.sweeping = false;
+		}
+	}
 
 	constructor(launch: () => Promise<BrowserContext>, idleMs: number, saved: SavedTabs) {
 		this.launch = launch;
@@ -79,6 +116,8 @@ class Project {
 	}
 
 	private forget() {
+		clearInterval(this.sweep);
+		this.sweep = undefined;
 		clearTimeout(this.saving);
 		this.saving = undefined;
 		this.expired = true;
@@ -104,24 +143,59 @@ class Project {
 		this.saving ??= setTimeout(() => void this.save(), 500).unref();
 	};
 
-	private track(group: Group, page: Page, saved?: SavedTab) {
+	private track(group: Group, page: Page, saved?: SavedTab, replacing?: SleepingTab) {
 		const tab = new Tab(page, () => this.access.signal.aborted, this.changed, saved);
-		void group.active?.editor.release();
-		group.active?.feedback.clear();
-		group.active?.stop();
-		group.tabs.push(tab);
+		if (replacing) {
+			tab.restoreScroll = replacing.position;
+			tab.fitPane = !saved?.viewport;
+			group.tabs[group.tabs.indexOf(replacing)] = tab;
+		} else {
+			if (group.active) group.active.inactiveSince = Date.now();
+			void group.active?.editor.release();
+			group.active?.feedback.clear();
+			group.active?.stop();
+			group.tabs.push(tab);
+			group.active = tab;
+		}
 		page.on("framenavigated", (frame) => {
 			if (frame === page.mainFrame()) this.saved.visit(group.conversation, frame.url());
 		});
-		group.active = tab;
 		this.changed();
 		page.on("popup", (popup) => this.track(group, popup));
 		page.on("close", () => {
 			tab.stop();
-			group.tabs.splice(group.tabs.indexOf(tab), 1);
-			if (group.active === tab) group.active = group.tabs.at(-1);
+			const index = group.tabs.indexOf(tab);
+			if (index < 0) return;
+			group.tabs.splice(index, 1);
+			if (group.active === tab) {
+				const last = group.tabs.at(-1);
+				group.active = last instanceof Tab ? last : undefined;
+			}
 			this.changed();
 		});
+		return tab;
+	}
+
+	private wake(group: Group, entry: Tab | SleepingTab): Promise<Tab> {
+		if (entry instanceof Tab) return Promise.resolve(entry);
+		entry.waking ??= (async () => {
+			const context = await this.context;
+			if (!context) throw new Error("Browser closed");
+			const page = await context.newPage();
+			try {
+				const saved = entry.save(false);
+				if (saved.viewport) await page.setViewportSize(saved.viewport);
+				if (!group.tabs.includes(entry) || this.groups.get(group.conversation) !== group)
+					throw new Error("Tab closed");
+				return this.track(group, page, saved, entry);
+			} catch (error) {
+				await page.close().catch(() => {});
+				throw error;
+			}
+		})().finally(() => {
+			entry.waking = undefined;
+		});
+		return entry.waking;
 	}
 
 	/** Opens a conversation's tabs as they were, or an empty one. Whether it reopened any. */
@@ -137,17 +211,31 @@ class Project {
 			}
 		}
 		const index = saved.findIndex((tab) => tab.active);
-		group.active = group.tabs[index] ?? group.active;
+		const selected = group.tabs[index];
+		if (selected instanceof Tab) group.active = selected;
 		group.opened = true;
 		return saved.length > 0;
 	}
 
 	private start() {
 		const starting = this.launch().then(
-			(context) => {
+			async (context) => {
+				// Controlled fields can update defaultValue on every edit. Remember only the edit, never its contents.
+				try {
+					await context.addInitScript(() => {
+						const edited = () => Reflect.set(document, Symbol.for("quangthai.browser.edited"), true);
+						for (const event of ["input", "change"])
+							window.addEventListener(event, edited, { capture: true, once: true });
+					});
+				} catch (error) {
+					await context.close().catch(() => {});
+					this.context = undefined;
+					throw error;
+				}
 				context.setDefaultTimeout(10_000);
 				context.setDefaultNavigationTimeout(30_000);
 				this.blank = context.pages()[0];
+				this.sweep ??= setInterval(() => void this.sleepIdleTabs(Date.now()), 30_000).unref();
 				// Chromium died, or something else closed it. The next action starts it again with the tabs saved last.
 				context.on("close", () => {
 					if (this.context !== starting) return;
@@ -219,7 +307,7 @@ class Project {
 		if (action === "previewCSS" || action === "resetCSS") {
 			const tab = this.groups.get(conversation)?.tabs.find((t) => t.id === command.tab);
 			if (action === "resetCSS") {
-				await tab?.editor.reset(command.selection);
+				if (tab instanceof Tab) await tab.editor.reset(command.selection);
 				return {};
 			}
 			if (!tab || tab !== this.groups.get(conversation)?.active || !this.access.signal.aborted)
@@ -236,7 +324,7 @@ class Project {
 		if (!poll) this.touch();
 		if (action === "resume") {
 			if (this.access.signal.aborted && version === this.controlVersion) {
-				const tabs = [...this.groups.values()].flatMap((group) => group.tabs);
+				const tabs = [...this.groups.values()].flatMap((group) => group.tabs).filter((tab) => tab instanceof Tab);
 				await Promise.all(
 					tabs.map(async (tab) => {
 						await tab.editor.release();
@@ -246,6 +334,7 @@ class Project {
 				if (version !== this.controlVersion) return {};
 				for (const group of this.groups.values()) {
 					for (const tab of group.tabs) {
+						if (!(tab instanceof Tab)) continue;
 						tab.stop();
 						tab.logs.clearPrivate();
 					}
@@ -255,11 +344,12 @@ class Project {
 			return {};
 		}
 		if (gesture && !this.access.signal.aborted) {
-			for (const group of this.groups.values()) for (const tab of group.tabs) tab.feedback.clear();
+			for (const group of this.groups.values())
+				for (const tab of group.tabs) if (tab instanceof Tab) tab.feedback.clear();
 			this.access.abort(new Error("Browser under human control. Wait for the owner to resume."));
 		}
 		if (action === "takeover") return {};
-		const group: Group = this.groups.get(conversation) ?? { conversation, tabs: [], agents: 0 };
+		const group: Group = this.groups.get(conversation) ?? { conversation, tabs: [], agents: 0, busy: 0 };
 		if (this.expired && poll) {
 			if (command.action !== "state") return { result: [] };
 			return {
@@ -268,6 +358,7 @@ class Project {
 		}
 		this.expired = false;
 		if (agent) group.agents++;
+		if (!poll) group.busy++;
 		try {
 			const first = !this.groups.has(conversation);
 			if (first) {
@@ -283,12 +374,25 @@ class Project {
 			if ((!first || reopened) && (action === "new" || (action === "navigate" && !group.active)))
 				await this.create(group);
 			signal?.throwIfAborted();
+			if (!group.active && group.tabs.length && action !== "switch" && action !== "close")
+				await this.fallback(group);
+			signal?.throwIfAborted();
+			if (!poll) group.active?.interact();
 			return await this.act(group, command, scope.folder, signal);
 		} finally {
 			if (agent) group.agents--;
+			if (!poll) group.busy--;
 			// Never deliver an answer (including an error containing page content)
 			// from an operation that was still in flight when the user took over.
 			signal?.throwIfAborted();
+		}
+	}
+
+	private async fallback(group: Group) {
+		const last = group.tabs.at(-1);
+		if (!group.active && last) {
+			const tab = await this.wake(group, last);
+			if (group.tabs.includes(tab)) group.active ??= tab;
 		}
 	}
 
@@ -320,12 +424,24 @@ class Project {
 		if (command.action === "switch" || command.action === "close") {
 			const tab = group.tabs.find((tab) => tab.id === command.tab);
 			if (!tab) throw new Error("Tab not found in this conversation");
-			if (command.action === "close") await tab.page.close();
-			else {
+			if (command.action === "close") {
+				if (tab instanceof SleepingTab) group.tabs.splice(group.tabs.indexOf(tab), 1);
+				else await tab.page.close();
+				await this.fallback(group);
+			} else {
+				const selected = await this.wake(group, tab);
+				signal?.throwIfAborted();
 				await group.active?.editor.release();
 				group.active?.feedback.clear();
-				if (group.active !== tab) group.active?.stop();
-				group.active = tab;
+				signal?.throwIfAborted();
+				if (!group.tabs.includes(selected)) throw new Error("Tab closed");
+				if (group.active && group.active !== selected) {
+					group.active.inactiveSince = Date.now();
+					group.active.stop();
+				}
+				group.active = selected;
+				selected.interact();
+				if (tab instanceof SleepingTab) void selected.load();
 			}
 			this.changed();
 			return { result: await this.state(group) };
@@ -417,6 +533,9 @@ export class BrowserEngine {
 			this.projects.set(scope.project, project);
 		}
 		return project.run(scope, command);
+	}
+	async sleepIdleTabs(now = Date.now()) {
+		await Promise.all([...this.projects.values()].map((project) => project.sleepIdleTabs(now)));
 	}
 	async close() {
 		await Promise.all([...this.projects.values()].map((project) => project.close()));

@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Release inactive background pages after five minutes and reload them on selection. Preserve fixed sizes and try to restore scroll position. Slow down screencast acknowledgements during passive viewing.
+
 - Verify a change at up to four sizes against an earlier run: changed pixels, horizontal overflow, new console errors and new failed requests. Send the result to Pi for analysis.
 - Compare screenshots pixel by pixel with a highlight, a slider, an adjustable color tolerance and ignored areas.
 

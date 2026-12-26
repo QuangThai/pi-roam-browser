@@ -68,3 +68,18 @@ CPU is Node plus live Chrome descendants as a percentage of one logical core. Pr
 Single-tab dispatch and time to the next observed frame were 10 / 44 ms for click, 44 / 116 ms for fill and 2 / 32 ms for scroll. These are single observations using a 10 ms polling loop. They do not measure the time until the UI paints. Scroll additionally checks the reported offset. One second after shutdown there were zero Chrome descendants.
 
 An earlier run before the stream changes had 1,802 MiB at 20 idle tabs, 14.2 animated frames/s and 187 kB/s at one tab. The first run after the changes had 1,812 MiB at 20 idle tabs and 14.2 frames/s at 186 kB/s. Single-tab animation CPU varied from 28% to 121% across those runs. This sample supports similar frame throughput, with no demonstrated overall CPU or RAM improvement. A longer repeated run with representative project pages would be needed to assess memory growth or tail latency.
+
+## Phase 9 - Memory Saver on Windows, 2026-12-26
+
+Each row uses a fresh disposable profile with the same local fixture and polling phases as Phase 7. After the agent phase the benchmark samples Chrome working sets, advances the idle check by 301 seconds, then samples again one second after the sweep. This exercises the production eligibility checks without waiting five minutes. The browser keeps one selected tab in each profile.
+
+| Tabs | Sleeping | Before (MiB) | After (MiB) | Reduction |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 561 | 559 | No tabs released |
+| 5 | 4 | 802 | 579 | 27.8% |
+| 10 | 9 | 1109 | 597 | 46.2% |
+| 20 | 19 | 1740 | 620 | 64.4% |
+
+The 20-tab run exceeded the 25% target. This is a short test of simple local pages. Summed working sets count shared pages more than once, and a workload with many pinned tabs or edited forms will release fewer pages. After shutdown the process tree contained zero Chrome descendants.
+
+The stream delays acknowledgements by 50 ms during interaction and 200 ms after 1.5 seconds without commands. With 20 tabs the animation sample delivered 8.4 frames/s at 109 kB/s. The lower frame rate can make passive animations look less smooth.

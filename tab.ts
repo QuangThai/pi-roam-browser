@@ -25,7 +25,77 @@ async function pageIcon() {
 	return canvas.toDataURL();
 }
 
+// Keep only serializable metadata while Chromium releases the entire renderer.
+export class SleepingTab {
+	readonly id: string;
+	readonly url: string;
+	pinned: boolean;
+	waking?: Promise<Tab>;
+	private saved: SavedTab;
+	readonly position?: Point;
+	constructor(saved: SavedTab, position?: Point) {
+		this.saved = saved;
+		this.position = position;
+		this.id = saved.id;
+		this.url = saved.url;
+		this.pinned = !!saved.pinned;
+	}
+	save(active: boolean) {
+		return { ...this.saved, pinned: this.pinned || undefined, active: active || undefined };
+	}
+	describe() {
+		return { id: this.id, url: this.url, title: this.saved.title, pinned: this.pinned || undefined, sleeping: true };
+	}
+}
+
+function safeToSleep() {
+	if (Reflect.get(document, Symbol.for("quangthai.browser.edited"))) return false;
+	if (document.readyState !== "complete" || document.designMode === "on") return false;
+	function clear(root: Document | ShadowRoot): boolean {
+		for (const el of root.querySelectorAll("*")) {
+			if (el.shadowRoot && !clear(el.shadowRoot)) return false;
+			if (el instanceof HTMLMediaElement && !el.paused && !el.ended) return false;
+			if (el instanceof HTMLElement && el.isContentEditable) return false;
+			if (
+				el instanceof HTMLInputElement &&
+				((!["radio", "checkbox", "range", "color"].includes(el.type) && el.value !== el.defaultValue) ||
+					el.checked !== el.defaultChecked ||
+					el.files?.length)
+			)
+				return false;
+			if (el instanceof HTMLTextAreaElement && el.value !== el.defaultValue) return false;
+			if (el instanceof HTMLSelectElement) {
+				const options = Array.from(el.options);
+				const implicit = !el.multiple && !options.some((o) => o.defaultSelected);
+				if (options.some((o, i) => o.selected !== (implicit ? i === 0 : o.defaultSelected))) return false;
+			}
+		}
+		return true;
+	}
+	return clear(document);
+}
+
 export class Tab {
+	inactiveSince = Date.now();
+	restoreScroll?: Point;
+	private fastUntil = 0;
+
+	interact() {
+		this.fastUntil = Date.now() + 1500;
+	}
+
+	async snapshotForSleep() {
+		if (!this.url || this.failed || this.arriving || this.pinned) return;
+		if (this.unloaded) return new SleepingTab(this.save(false), this.restoreScroll);
+		const url = this.page.url();
+		if (url !== this.url) return;
+		const frames = this.page.frames();
+		if (!(await Promise.all(frames.map((frame) => frame.evaluate(safeToSleep)))).every((v) => v === true)) return;
+		const position = await this.page.evaluate(() => ({ x: scrollX, y: scrollY }));
+		if (url === this.page.url() && frames.length === this.page.frames().length)
+			return new SleepingTab(this.save(false), position);
+	}
+
 	readonly id: string;
 	pinned: boolean;
 	readonly editor = new StylePreview();
@@ -142,7 +212,18 @@ export class Tab {
 			const done = () => {
 				this.arriving = false;
 			};
-			this.loading = this.page.goto(this.url, { waitUntil: "domcontentloaded" }).then(done, done);
+			const position = this.restoreScroll;
+			this.restoreScroll = undefined;
+			this.loading = this.page
+				.goto(this.url, { waitUntil: "domcontentloaded" })
+				.then(async () => {
+					if (position)
+						await this.page.evaluate(
+							({ x, y }) => window.scrollTo({ left: x, top: y, behavior: "instant" }),
+							position,
+						);
+				})
+				.then(done, done);
 		}
 		return this.loading;
 	}
@@ -189,8 +270,13 @@ export class Tab {
 		try {
 			await session.send("Emulation.setVisibleSize", this.page.viewportSize() ?? viewport);
 			session.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
-				void session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
 				if (streamId !== this.streamId) return;
+				// Backpressure at the source. A passive animation needn't encode at monitor refresh rate.
+				const ack = () => void session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+				const delay = Date.now() < this.fastUntil ? 50 : 200;
+				setTimeout(() => {
+					if (streamId === this.streamId) ack();
+				}, delay).unref();
 				const size = this.page.viewportSize();
 				// The native window can finish resizing after setVisibleSize and restore
 				// Chromium's minimum width. Correct the surface before showing that frame.

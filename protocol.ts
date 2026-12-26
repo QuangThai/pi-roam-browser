@@ -147,7 +147,15 @@ export type BrowserState = {
 
 	scroll?: Point;
 	/** `failed` is the address of a page that could not be loaded. */
-	tabs: { id: string; title: string; url: string; failed?: string; icon?: string; pinned?: boolean }[];
+	tabs: {
+		id: string;
+		title: string;
+		url: string;
+		failed?: string;
+		icon?: string;
+		sleeping?: boolean;
+		pinned?: boolean;
+	}[];
 	active: string;
 	fitPane: boolean;
 	viewport: Viewport;

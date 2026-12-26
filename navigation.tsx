@@ -112,7 +112,7 @@ function PageTab({
 			>
 				<button
 					type="button"
-					title={tab.pinned ? `Pinned: ${url}` : url}
+					title={tab.sleeping ? `Sleeping: ${url}` : tab.pinned ? `Pinned: ${url}` : url}
 					aria-current={tab.id === state.active}
 					onKeyDown={(e) => {
 						if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -147,7 +147,10 @@ function PageTab({
 					) : (
 						<PublicIcon aria-hidden />
 					)}
-					<span>{tab.title || shortUrl(url) || "New tab"}</span>
+					<span>
+						{tab.sleeping && "Sleeping ? "}
+						{tab.title || shortUrl(url) || "New tab"}
+					</span>
 				</button>
 				<IconAction label={`Close ${tab.title || "tab"}`} onClick={close}>
 					<CloseSmallIcon />
