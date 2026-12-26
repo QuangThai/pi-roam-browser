@@ -1,7 +1,10 @@
-import { Button, EmptyState } from "@earendil-works/elanor-react";
+import { EmptyState } from "@earendil-works/elanor-react";
 import { PublicIcon } from "@earendil-works/pi-roam/v1/web";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { shortUrl } from "./address.ts";
 import styles from "./pane.module.css";
+import type { LocalServer } from "./protocol.ts";
+import type { Run } from "./use-browser.ts";
 
 /** What stands where the page would be. */
 export function Empty({ title, text, children }: { title: string; text?: ReactNode; children?: ReactNode }) {
@@ -23,17 +26,48 @@ export function Empty({ title, text, children }: { title: string; text?: ReactNo
 	);
 }
 
-// The ports Next.js, Vite and most other development servers start on.
-const ports = [3000, 5173, 8080];
-
-export function Start({ open }: { open: (url: string) => void }) {
+/** The empty tab: the local servers running now, looked for again as long as it shows. */
+export function Start({ open, run }: { open: (url: string) => void; run: Run }) {
+	const list = useRef<HTMLUListElement>(null);
+	const [servers, setServers] = useState<LocalServer[]>();
+	const look = useEffectEvent(() => run({ action: "servers" }));
+	useEffect(() => {
+		let closed = false;
+		let timer: ReturnType<typeof setTimeout>;
+		async function tick() {
+			if (!document.hidden && list.current?.checkVisibility?.() !== false) {
+				// A round that fails says nothing about the servers: keep what the last one found.
+				const reply = await look().catch(() => undefined);
+				if (closed) return;
+				if (reply?.servers) setServers(reply.servers);
+			}
+			timer = setTimeout(tick, 3000);
+		}
+		void tick();
+		return () => {
+			closed = true;
+			clearTimeout(timer);
+		};
+	}, []);
 	return (
-		<Empty title="Open a page" text="Enter a URL above, or ask Pi to open one. A local server is one click away.">
-			{ports.map((port) => (
-				<Button key={port} density="compact" hierarchy="secondary" onClick={() => open(`http://localhost:${port}`)}>
-					localhost:{port}
-				</Button>
-			))}
+		<Empty
+			title="Open a page"
+			text={
+				servers?.length === 0
+					? "Enter a URL above, or ask Pi to open one. A local server shows here once it runs."
+					: "Enter a URL above, or ask Pi to open one."
+			}
+		>
+			<ul ref={list} className={styles.servers} aria-label="Local servers">
+				{servers?.map(({ url, title }) => (
+					<li key={url}>
+						<button type="button" onClick={() => open(url)}>
+							<span>{title || "Untitled page"}</span>
+							<small>{shortUrl(url)}</small>
+						</button>
+					</li>
+				))}
+			</ul>
 		</Empty>
 	);
 }

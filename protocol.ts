@@ -53,7 +53,7 @@ export const parameters = {
 
 export const Command = union([
 	obj({ action: lit("state"), since: opt(int()), pane: opt(obj(parameters.resize)) }),
-	obj({ action: oneOf("install", "takeover", "resume", "fit") }),
+	obj({ action: oneOf("install", "servers", "takeover", "resume", "fit") }),
 	obj({ action: lit("annotate"), ...position, width: opt(num()), height: opt(num()) }),
 	obj({ action: oneOf("back", "forward", "reload", "tabs", "screenshot", "read") }),
 	obj({ action: lit("new"), ...parameters.new }),
@@ -84,7 +84,10 @@ export type BrowserState = {
 	revision: number;
 	frame?: string;
 };
+/** A development server on the device Pi Roam runs on. Its title is the page's own words. */
+export type LocalServer = { url: string; title: string };
 export type Reply = {
+	servers?: LocalServer[];
 	state?: BrowserState;
 	result?: unknown;
 	annotation?: Annotation;

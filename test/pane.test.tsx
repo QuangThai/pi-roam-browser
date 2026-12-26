@@ -269,3 +269,65 @@ it("keeps the address that failed instead of Chromium's error page", async () =>
 	state.tabs = [{ id: "1", title: "Example", url }];
 	await waitFor(() => assert.equal(address.value, "localhost:3000"));
 });
+
+it("asks Pi about the element under a right click, and gives the browser back before sending", async () => {
+	const { commands, batches, surface } = await render();
+	const at = { button: 2, clientX: 50, clientY: 90 };
+	fireEvent.pointerDown(surface, at);
+	fireEvent.contextMenu(surface, at);
+	fireEvent.pointerUp(surface, at);
+	const item = await page.screen.findByRole("menuitem", { name: "Fix this…" });
+	assert.deepEqual(commands, []);
+	await page.user.click(item);
+	const field = await page.screen.findByLabelText("Message about this element");
+	await page.user.type(field, "too dark{Enter}");
+	await waitFor(() => assert.equal(field.isConnected, false));
+	assert.equal(batches[0].notes[0].comment, "Fix this: too dark");
+	assert.deepEqual(commands, [{ action: "takeover" }, { action: "annotate", x: 80, y: 140 }, { action: "resume" }]);
+});
+
+it("leaves the browser with the person who asks while in control, and cancels without a message", async () => {
+	const { commands, batches, surface } = await render();
+	await click("Take over");
+	await page.screen.findByText("You have control");
+	fireEvent.contextMenu(surface, { button: 2, clientX: 50, clientY: 90 });
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Ask Pi about this…" }));
+	await page.screen.findByLabelText("Message about this element");
+	await click("Cancel");
+	await waitFor(() => assert.equal(page.screen.queryByLabelText("Message about this element"), null));
+	assert.equal(
+		commands.some((c) => c.action === "resume"),
+		false,
+	);
+	assert.deepEqual(batches, []);
+});
+
+it("passes a right click with Shift on to the page", async () => {
+	const { commands, surface } = await render();
+	const at = { button: 2, shiftKey: true, clientX: 50, clientY: 90 };
+	fireEvent.pointerDown(surface, at);
+	fireEvent.contextMenu(surface, at);
+	fireEvent.pointerUp(surface, at);
+	await waitFor(() => assert.equal(commands.length, 3));
+	assert.deepEqual(commands.at(-1), { action: "mouse", event: "up", x: 80, y: 140, button: "right" });
+	assert.equal(page.screen.queryByRole("menuitem"), null);
+});
+
+it("lists the local servers when no page is open, without taking over", async () => {
+	const opened: Command[] = [];
+	page.render(
+		<BrowserPane
+			run={async (command) => {
+				if (command.action === "state") return { state: { ...initial, tabs: [], active: "", frame: undefined } };
+				if (command.action === "servers") return { servers: [{ url: "http://localhost:5173/", title: "Shop" }] };
+				opened.push(command);
+				return {};
+			}}
+			send={async () => {}}
+		/>,
+	);
+	const server = await page.screen.findByRole("button", { name: /Shop.*localhost:5173/ });
+	assert.deepEqual(opened, []);
+	await page.user.click(server);
+	await waitFor(() => assert.deepEqual(opened.at(-1), { action: "new", url: "http://localhost:5173/" }));
+});

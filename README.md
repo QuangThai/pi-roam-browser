@@ -29,7 +29,9 @@ Open an owner-only session with a working folder on **This device**, then choose
 Pi's browser tools open the pane without moving focus out of chat. You can also enter an HTTP(S) URL yourself. `localhost` means the machine running Pi Roam.
 
 - **Get around.** Tabs appear once there are two. The **•••** menu opens the page in your own browser or fills the screen with it.
-- **Take control.** Click **Take over**, change the address or interact with the page. Reading the address or the console leaves Pi at work. Pi's browser tools pause across the project until you click **Resume**. Closing the pane or sending feedback does not resume control.
+- **Take control.** Click **Take over**, change the address or interact with the page. Reading the address or the console leaves Pi at work. Pi's browser tools pause across the project until you click **Resume**. Closing the pane or sending a batch of comments does not resume control.
+- **Ask about an element.** Right-click it and choose **Ask Pi about this** or **Fix this**. Pi pauses while you write and, if it had the browser before, gets it back when you send or cancel. Hold Shift to right-click in the page itself.
+- **Open a local server.** An empty tab lists the web servers found on the usual development ports of the machine running Pi Roam. For another port, type its address.
 - **Give feedback.** Select **Annotate**, click an element or drag over a region, and save a comment. Edit or remove numbered comments before **Send to Pi**. Send drafts before closing the pane or switching conversations.
 - **Inspect the page.** Open **Developer tools** in the status line for live console messages, errors, network summaries or element inspection. **Send to Pi** puts the last 50 entries shown in the chat. Network summaries include URLs, not response bodies.
 - **Transfer files.** Choose **File transfer** in the **•••** menu. Enter a Playwright selector and a project-relative path. Upload a regular file or save a download to a new file in an existing directory inside the working folder.

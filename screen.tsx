@@ -1,5 +1,7 @@
+import { ContextMenu, usePopup } from "@earendil-works/pi-roam/v1/web";
 import {
 	type KeyboardEvent,
+	type MouseEvent,
 	type PointerEvent,
 	type ReactNode,
 	useEffect,
@@ -7,6 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { usePopupContainer } from "./controls.tsx";
 import styles from "./pane.module.css";
 import type { Command, Point, Region, Viewport } from "./protocol.ts";
 
@@ -20,6 +23,8 @@ type ScreenProps = {
 	/** Fits a page this much larger or smaller than its own size to the pane. */
 	zoom: number;
 	onScale: (scale: number) => void;
+	/** What a right click on the page offers. With Shift the click is the page's own. */
+	menu: { label: string; icon: ReactNode; pick: (at: Point) => void }[];
 	/** Stands over a page with nothing on it. */
 	blank: ReactNode;
 	children: ReactNode;
@@ -35,7 +40,7 @@ function isWhite(image: HTMLImageElement) {
 }
 
 // Positions on the wire and in saved annotations are Chromium CSS pixels, not sidebar pixels.
-function point(event: PointerEvent | React.WheelEvent, viewport: Viewport): Point {
+function point(event: MouseEvent | React.WheelEvent, viewport: Viewport): Point {
 	const box = event.currentTarget.getBoundingClientRect();
 	function pixel(offset: number, rendered: number, actual: number) {
 		return Math.max(0, Math.min(actual - 1, Math.floor((offset * actual) / rendered)));
@@ -68,6 +73,11 @@ function keyCommand(event: KeyboardEvent): Command | undefined {
 	return { action: "key", key: chord.filter(Boolean).join("+") };
 }
 
+/** A right click, or Control and a click on a Mac. */
+function opensMenu(event: MouseEvent) {
+	return !event.shiftKey && (event.button === 2 || (event.ctrlKey && /Mac/.test(navigator.platform)));
+}
+
 export function Screen({
 	frame,
 	viewport,
@@ -78,6 +88,7 @@ export function Screen({
 	zoom,
 	onScale,
 	blank,
+	menu,
 	children,
 }: ScreenProps) {
 	const stage = useRef<HTMLDivElement>(null);
@@ -105,9 +116,13 @@ export function Screen({
 			if (pendingSize) pendingSize.current = undefined;
 		};
 	}, [pendingSize, zoom]);
+	const popup = usePopup();
+	const container = usePopupContainer();
+	const clicked = useRef<Point>({ x: 0, y: 0 });
 	const start = useRef<Point | null>(null);
 	const [selection, setSelection] = useState<Region>();
 	function pointer(event: PointerEvent<HTMLDivElement>, phase: "down" | "move" | "up") {
+		if (phase === "down" && !mode && opensMenu(event)) return;
 		// Hover menus and tooltips should work without seizing control from Pi.
 		if (phase !== "down" && !start.current && !(human && !mode && phase === "move")) return;
 		const at = point(event, viewport);
@@ -140,52 +155,78 @@ export function Screen({
 					aspectRatio: `${viewport.width}/${viewport.height}`,
 				}}
 			>
-				<div
-					role="application"
-					aria-label="Interactive browser"
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: the streamed remote application receives keyboard input here.
-					tabIndex={0}
-					className={styles.input}
-					data-mode={mode}
-					onPointerDown={(e) => pointer(e, "down")}
-					onPointerMove={(e) => pointer(e, "move")}
-					onPointerUp={(e) => pointer(e, "up")}
-					onPointerCancel={(e) => {
-						if (!mode) pointer(e, "up");
-						start.current = null;
-						setSelection(undefined);
-					}}
-					onContextMenu={(e) => e.preventDefault()}
-					onWheel={(e) => {
-						const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.height : 1;
-						action({ action: "scroll", ...point(e, viewport), dx: e.deltaX * scale, dy: e.deltaY * scale });
-					}}
-					onKeyDown={(e) => {
-						if (mode) return;
-						if (e.key === "Escape") e.currentTarget.blur();
-						const command = keyCommand(e);
-						if (command) {
+				<ContextMenu.Root popup={popup}>
+					<ContextMenu.Trigger
+						onContextMenu={(e) => {
 							e.preventDefault();
-							e.stopPropagation();
-							action(command);
-						}
-					}}
-					onPaste={(e) => {
-						if (!mode) {
-							e.preventDefault();
-							action({ action: "type", text: e.clipboardData.getData("text/plain") });
-						}
-					}}
-				>
-					<img
-						alt="Browser page"
-						draggable={false}
-						src={`data:image/jpeg;base64,${frame}`}
-						onLoad={(e) => {
-							if (blank) setWhite(isWhite(e.currentTarget));
+							if (mode || e.shiftKey) e.preventBaseUIHandler();
+							else clicked.current = point(e, viewport);
 						}}
-					/>
-				</div>
+						render={
+							<div
+								role="application"
+								aria-label="Interactive browser"
+								// biome-ignore lint/a11y/noNoninteractiveTabindex: the streamed remote application receives keyboard input here.
+								tabIndex={0}
+								className={styles.input}
+								data-mode={mode}
+								onPointerDown={(e) => pointer(e, "down")}
+								onPointerMove={(e) => pointer(e, "move")}
+								onPointerUp={(e) => pointer(e, "up")}
+								onPointerCancel={(e) => {
+									if (!mode) pointer(e, "up");
+									start.current = null;
+									setSelection(undefined);
+								}}
+								onWheel={(e) => {
+									const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.height : 1;
+									action({
+										action: "scroll",
+										...point(e, viewport),
+										dx: e.deltaX * scale,
+										dy: e.deltaY * scale,
+									});
+								}}
+								onKeyDown={(e) => {
+									if (mode) return;
+									if (e.key === "Escape") e.currentTarget.blur();
+									const command = keyCommand(e);
+									if (command) {
+										e.preventDefault();
+										e.stopPropagation();
+										action(command);
+									}
+								}}
+								onPaste={(e) => {
+									if (!mode) {
+										e.preventDefault();
+										action({ action: "type", text: e.clipboardData.getData("text/plain") });
+									}
+								}}
+							/>
+						}
+					>
+						<img
+							alt="Browser page"
+							draggable={false}
+							src={`data:image/jpeg;base64,${frame}`}
+							onLoad={(e) => {
+								if (blank) setWhite(isWhite(e.currentTarget));
+							}}
+						/>
+					</ContextMenu.Trigger>
+					<ContextMenu.Portal container={container}>
+						<ContextMenu.Positioner>
+							<ContextMenu.Popup>
+								{menu.map(({ label, icon, pick }) => (
+									<ContextMenu.Item key={label} icon={icon} onClick={() => pick(clicked.current)}>
+										{label}
+									</ContextMenu.Item>
+								))}
+							</ContextMenu.Popup>
+						</ContextMenu.Positioner>
+					</ContextMenu.Portal>
+				</ContextMenu.Root>
 				{selection && <div className={styles.region} style={bounds(selection, viewport)} />}
 				{children}
 			</div>

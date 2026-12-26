@@ -83,6 +83,14 @@ async function shots(page: Page) {
 	await page.screenshot({ path: join(out, `${values.name}-agent-light.png`) });
 	const button = (name: string) => page.getByRole("button", { name, exact: true });
 	await shoot("page");
+	const screen = page.getByRole("application", { name: "Interactive browser" });
+	await screen.click({ button: "right", position: { x: 90, y: 230 } });
+	await shoot("menu");
+	await page.getByRole("menuitem", { name: "Ask Pi about this…" }).click();
+	await page.getByRole("textbox", { name: "Message about this element" }).fill("Where does this button lead?");
+	await shoot("ask");
+	await button("Cancel").click();
+	await button("Take over").waitFor();
 	await button("Developer tools").click();
 	await shoot("console");
 	await button("Developer tools").click();
@@ -90,7 +98,7 @@ async function shots(page: Page) {
 	await shoot("viewport");
 	await button("Responsive mode").click();
 	await button("Annotate").click();
-	await page.getByRole("application", { name: "Interactive browser" }).click();
+	await screen.click();
 	await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Make this warmer");
 	await shoot("annotate");
 	await button("Cancel").click();
@@ -105,8 +113,11 @@ async function shots(page: Page) {
 	await button("Responsive mode").click();
 	await button("New tab").click();
 	await page.getByText("Open a page").waitFor();
+	// A look at the ports of this device takes a second.
+	await page.waitForTimeout(1500);
 	await shoot("start");
-	await button("localhost:3000").click();
+	await page.getByRole("textbox", { name: "Address" }).fill("localhost:65530");
+	await page.keyboard.press("Enter");
 	await page.getByRole("alert").waitFor();
 	await button("Resume").click();
 	await shoot("error");

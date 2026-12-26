@@ -6,6 +6,7 @@ import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { chromium } from "playwright";
 import { browserScope } from "./access.ts";
 import { BROWSER_SWITCHES, Browser, BrowserToolsKind } from "./contract.ts";
+import { devServers } from "./dev-servers.ts";
 import { BrowserEngine } from "./engine.ts";
 import { Installer } from "./installer.ts";
 import { messages } from "./messages.ts";
@@ -47,6 +48,9 @@ export default defineFacet((host) => {
 							installer.start();
 							return JSON.stringify({ installation: installer.required });
 						}
+						// The pane's own question, away from the engine: it neither takes over nor keeps the browser alive.
+						if (command.action === "servers" && !scope.agent)
+							return JSON.stringify({ servers: await devServers() });
 						const installation = installer.required;
 						if (installation) return JSON.stringify({ installation });
 						return JSON.stringify(await engine.run(scope, command));

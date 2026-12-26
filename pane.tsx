@@ -1,5 +1,5 @@
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { CloseIcon, CodeIcon } from "@earendil-works/pi-roam/v1/web";
+import { AutoAwesomeIcon, BuildIcon, CloseIcon, CodeIcon, DrawIcon, SearchIcon } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import { readableError } from "./address.ts";
 import { Comments, type Note, Pin } from "./comments.tsx";
@@ -8,7 +8,7 @@ import { type DevTool, DevTools } from "./devtools.tsx";
 import { Files } from "./files.tsx";
 import { Tabs, Toolbar } from "./navigation.tsx";
 import styles from "./pane.module.css";
-import type { Annotation, BrowserState, Command } from "./protocol.ts";
+import type { Annotation, BrowserState, Command, Point } from "./protocol.ts";
 import { Screen } from "./screen.tsx";
 import { Empty, Start } from "./start.tsx";
 import { type Run, useBrowser } from "./use-browser.ts";
@@ -84,12 +84,45 @@ export function BrowserPane({ run, send }: BrowserProps) {
 		setMessage("");
 		open();
 	}
+	/** Asks Pi about one element. Pi pauses while the question is written, and goes on with it if it was at work before. */
+	function ask(at: Point, comment = "") {
+		if (!state || draft || sending) return;
+		const { active: tab, control: before } = state;
+		setTool("annotate");
+		act({ action: "annotate", ...at }, ({ annotation }) => {
+			if (!annotation) return;
+			const id = ++serial.current;
+			setDraft({ id, tab, annotation: { ...annotation, comment }, ask: { resume: before !== "human" } });
+		});
+	}
+	function closeDraft() {
+		if (draft?.ask) {
+			if (draft.ask.resume) act({ action: "resume" });
+			if (!notes.length) setTool(undefined);
+		}
+		setDraft(undefined);
+	}
+	async function sendDraft(note: Note) {
+		setDraft(note);
+		setSending(true);
+		try {
+			// Before the message, or Pi could reach for the browser while it is still paused.
+			if (note.ask?.resume) await run({ action: "resume" });
+			await send([note.annotation], "This is about one element of the page in the browser.");
+			setDraft(undefined);
+			if (!notes.length) setTool(undefined);
+		} catch (reason) {
+			setError(String(reason));
+		} finally {
+			setSending(false);
+		}
+	}
 	const pins = draft && !notes.some((n) => n.id === draft.id) ? [...notes, draft] : notes;
 	function visit(url: string, done?: () => void) {
 		setVisited({ tab: active, url });
 		act({ action: tab ? "navigate" : "new", url }, done);
 	}
-	const start = <Start open={visit} />;
+	const start = <Start open={visit} run={run} />;
 	// Chromium's own error page has an address of its own: show the one that failed, if it was opened here.
 	const failed = tab?.url.startsWith("chrome-error:");
 	const url = failed ? (visited?.tab === active ? visited.url : "") : tab?.url;
@@ -144,6 +177,26 @@ export function BrowserPane({ run, send }: BrowserProps) {
 									onScale={setScale}
 									mode={annotating ? "annotate" : tool === "elements" ? "inspect" : undefined}
 									action={interact}
+									menu={[
+										{ label: "Ask Pi about this…", icon: <AutoAwesomeIcon />, pick: (at) => ask(at) },
+										{ label: "Fix this…", icon: <BuildIcon />, pick: (at) => ask(at, "Fix this: ") },
+										{
+											label: "Add a comment",
+											icon: <DrawIcon />,
+											pick: (at) => {
+												open("annotate");
+												interact({ action: "annotate", ...at });
+											},
+										},
+										{
+											label: "Inspect",
+											icon: <SearchIcon />,
+											pick: (at) => {
+												open("elements");
+												interact({ action: "inspect", ...at });
+											},
+										},
+									]}
 									blank={tab?.url === "about:blank" && control !== "agent" && !annotating ? start : undefined}
 								>
 									{annotating &&
@@ -185,8 +238,9 @@ export function BrowserPane({ run, send }: BrowserProps) {
 								message={message}
 								sending={sending}
 								onMessage={setMessage}
-								onEdit={setDraft}
+								onEdit={(note) => (note ? setDraft(note) : closeDraft())}
 								onSave={(saved) => {
+									if (saved.ask) return void sendDraft(saved);
 									setNotes(pins.map((n) => (n.id === saved.id ? saved : n)));
 									setDraft(undefined);
 								}}

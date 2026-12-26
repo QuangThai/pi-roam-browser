@@ -118,6 +118,16 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		assert.match(await sent.innerText(), /#hero/);
 		assert.match(await sent.innerText(), /"width":390,"height":844/);
 		await sent.getByRole("button", { name: /browser-1\.jpg/ }).waitFor();
+		// A question lends the browser to the person while it is written. Pi has it back by the time it reads it.
+		await resume.click();
+		await page.getByRole("button", { name: "Take over" }).waitFor();
+		await screen.click({ button: "right" });
+		await page.getByRole("menuitem", { name: "Ask Pi about this…" }).click();
+		await page.getByRole("textbox", { name: "Message about this element" }).fill("Does the probe answer?");
+		await resume.waitFor();
+		await page.keyboard.press("Enter");
+		await transcript.getByText("Question answered", { exact: true }).waitFor();
+		assert.equal(probes, 2);
 		await responsive.click();
 		await page.getByRole("button", { name: "Fit pane" }).click();
 		await responsive.click();

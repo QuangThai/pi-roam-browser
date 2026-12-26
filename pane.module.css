@@ -198,8 +198,45 @@
 	text-align: center;
 	text-wrap: balance;
 }
-.empty :has(> button) {
-	justify-content: center;
+.servers {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	max-width: 320px;
+	margin: 0 auto;
+	padding: 0;
+	list-style: none;
+}
+.servers button {
+	display: flex;
+	justify-content: space-between;
+	gap: 16px;
+	width: 100%;
+	padding: 7px 10px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.servers button:hover {
+	background: var(--hover);
+}
+.servers button:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+.servers span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.servers small {
+	flex: none;
+	color: var(--muted);
+	font-size: inherit;
 }
 .stage > .empty {
 	position: absolute;

@@ -35,6 +35,8 @@ export async function session(server: TestServer, url: string) {
 				evaluate,
 				"Second attempt complete",
 				"Feedback received",
+				evaluate,
+				"Question answered",
 			],
 		},
 		context,

@@ -6,7 +6,13 @@ import styles from "./pane.module.css";
 import type { Annotation, BrowserState } from "./protocol.ts";
 import { bounds } from "./screen.tsx";
 
-export type Note = { id: number; tab: string; annotation: Annotation };
+export type Note = {
+	id: number;
+	tab: string;
+	annotation: Annotation;
+	/** Goes to Pi by itself as soon as it is written. `resume`: Pi had the browser before, and gets it back. */
+	ask?: { resume: boolean };
+};
 
 type PinProps = { note: Note; index: number; state: BrowserState; edit: () => void; selected: boolean };
 
@@ -72,8 +78,9 @@ export function Comments({
 						name="comment"
 						rows={2}
 						required
-						aria-label="Comment"
-						placeholder="Describe the change…"
+						aria-label={draft.ask ? "Message about this element" : "Comment"}
+						disabled={sending}
+						placeholder={draft.ask ? "Ask Pi about this element…" : "Describe the change…"}
 						defaultValue={draft.annotation.comment}
 						onKeyDown={(event) => {
 							if (event.key === "Escape") onEdit(undefined);
@@ -87,8 +94,8 @@ export function Comments({
 						<Button density="compact" hierarchy="tertiary" onClick={() => onEdit(undefined)}>
 							Cancel
 						</Button>
-						<Button density="compact" hierarchy="primary" type="submit">
-							Save comment
+						<Button density="compact" hierarchy="primary" type="submit" pending={sending}>
+							{draft.ask ? "Send to Pi" : "Save comment"}
 						</Button>
 					</div>
 				</form>
@@ -136,4 +143,5 @@ export function Comments({
 
 function focus(field: HTMLTextAreaElement | null) {
 	field?.focus({ preventScroll: true });
+	field?.setSelectionRange(field.value.length, field.value.length);
 }
