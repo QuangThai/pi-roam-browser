@@ -2,9 +2,10 @@
 	"name": "pi-roam-browser",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/rolandkakonyi/pi-roam-browser.git"
+		"url": "git+https://github.com/QuangThai/pi-roam-browser.git"
 	},
 	"version": "0.1.1",
+	"private": true,
 	"description": "A Chromium browser beside Pi Roam conversations, with shared control, annotations and developer tools.",
 	"keywords": [
 		"pi-roam-plugin"
@@ -39,10 +40,11 @@
 	},
 	"scripts": {
 		"format": "biome check --write .",
-		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
-		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
-		"test:e2e": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 test/e2e.ts"
+		"check": "tsc -p . && biome check --error-on-warnings . && npm run check:plugin",
+		"check:plugin": "node scripts/pi-node.mjs --import ./scripts/junctions.mjs node_modules/@earendil-works/pi-roam/dist/pi-roam.js plugin check .",
+		"test": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"test:page": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
+		"test:e2e": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 test/e2e.ts"
 	},
 	"dependencies": {
 		"playwright": "1.66.1"

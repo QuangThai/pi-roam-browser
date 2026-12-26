@@ -34,7 +34,7 @@ jobs:
           trap 'roam stop >/dev/null' EXIT
           roam start >/dev/null
           roam plugin install "git:github.com/$GITHUB_REPOSITORY@$GITHUB_SHA" --yes
-          roam plugin list | grep -E 'rolandkakonyi\.browser +on +'
+          roam plugin list | grep -E 'quangthai\.browser +on +'
       - run: npm exec -- playwright install --with-deps chromium --no-shell
       # Only the downloaded Chromium executable needs user namespaces for its
       # sandbox. Keep Ubuntu's system-wide AppArmor restriction in place.

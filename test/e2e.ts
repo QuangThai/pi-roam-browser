@@ -26,7 +26,7 @@ async function session(server: TestServer, url: string) {
 	const by = { kind: "person", person: user.person } as const;
 	const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	const evaluate = callAnswer("codemode", {
-		code: `return await tools.rolandkakonyi__browser__tools__evaluate({script:"fetch('/probe').then(r => r.ok)"})`,
+		code: `return await tools.quangthai__browser__tools__evaluate({script:"fetch('/probe').then(r => r.ok)"})`,
 	});
 	const provider = await testModelProvider(
 		server,
@@ -35,7 +35,7 @@ async function session(server: TestServer, url: string) {
 			by: user,
 			script: [
 				callAnswer("codemode", {
-					code: `return await tools.rolandkakonyi__browser__tools__navigate({url:${JSON.stringify(url)}})`,
+					code: `return await tools.quangthai__browser__tools__navigate({url:${JSON.stringify(url)}})`,
 				}),
 				"Navigation complete",
 				evaluate,

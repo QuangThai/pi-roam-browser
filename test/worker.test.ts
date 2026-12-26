@@ -33,16 +33,16 @@ it("runs browser tools through code mode, shows the conversation's pane and retu
 				const shown = Promise.withResolvers<unknown>();
 				await (await ctx.get(Shows, {})).shownPart.on(({ value }) => shown.resolve(value), ctx);
 				const code = `
-					await tools.rolandkakonyi__browser__tools__navigate({url: "about:blank"});
-					await tools.rolandkakonyi__browser__tools__evaluate({script: 'document.body.innerHTML = "<input id=name>"'});
-					await tools.rolandkakonyi__browser__tools__fill({selector: "#name", text: "Pi"});
-					const {active} = await tools.rolandkakonyi__browser__tools__tabs({});
-					await tools.rolandkakonyi__browser__tools__new({});
-					await tools.rolandkakonyi__browser__tools__select({tab: active});
-					const value = await tools.rolandkakonyi__browser__tools__evaluate({
+					await tools.quangthai__browser__tools__navigate({url: "about:blank"});
+					await tools.quangthai__browser__tools__evaluate({script: 'document.body.innerHTML = "<input id=name>"'});
+					await tools.quangthai__browser__tools__fill({selector: "#name", text: "Pi"});
+					const {active} = await tools.quangthai__browser__tools__tabs({});
+					await tools.quangthai__browser__tools__new({});
+					await tools.quangthai__browser__tools__select({tab: active});
+					const value = await tools.quangthai__browser__tools__evaluate({
 						script: 'Promise.resolve(document.querySelector("#name").value)'
 					});
-					const shot = await tools.rolandkakonyi__browser__tools__screenshot({});
+					const shot = await tools.quangthai__browser__tools__screenshot({});
 					image(shot);
 					return {value, type: shot.type, mime: shot.mimeType, prefix: shot.data.slice(0,4)};
 				`;
@@ -61,7 +61,7 @@ it("runs browser tools through code mode, shows the conversation's pane and retu
 					prefix: "/9j/",
 				});
 				assert.deepEqual(await awaitWithContext(shown.promise, within("Browser pane", ctx)), {
-					part: "rolandkakonyi.browser.pane",
+					part: "quangthai.browser.pane",
 					value: ROOT_CONVERSATION,
 				});
 			}, context);

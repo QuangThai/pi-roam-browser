@@ -40,7 +40,7 @@ Drag the divider to change the page's actual viewport. Click the dimensions for 
 
 ## Before you sign in
 
-**Use test accounts.** Conversations have separate tabs but share a project's sign-ins and site storage. The conversation picker switches between the main agent and its subagents. A session without a project has its own profile. After 30 minutes without interaction Chromium closes, discarding tabs but keeping site data in `rolandkakonyi.browser/` under Pi's data directory.
+**Use test accounts.** Conversations have separate tabs but share a project's sign-ins and site storage. The conversation picker switches between the main agent and its subagents. A session without a project has its own profile. After 30 minutes without interaction Chromium closes, discarding tabs but keeping site data in `quangthai.browser/` under Pi's data directory.
 
 **Check the whole screen before sending.** Each comment includes a full viewport JPEG, the URL, coordinates and available DOM and style details. Previously sent messages can be seen if you share the session later.
 
@@ -48,13 +48,13 @@ Takeover pauses browser tools, not scripts already running or other tools such a
 
 ## Agent tools
 
-Pi Roam exposes `rolandkakonyi__browser__tools` through code mode. Use **Browser tools** in Settings to switch individual tools off. `evaluate` executes arbitrary JavaScript expressions, including promises, in the active page. It can read or change authenticated site data. Disabling it does not prevent other interactions with signed-in sites.
+Pi Roam exposes `quangthai__browser__tools` through code mode. Use **Browser tools** in Settings to switch individual tools off. `evaluate` executes arbitrary JavaScript expressions, including promises, in the active page. It can read or change authenticated site data. Disabling it does not prevent other interactions with signed-in sites.
 
 ```js
-await tools.rolandkakonyi__browser__tools__navigate({ url: 'http://localhost:3000' });
-text(await tools.rolandkakonyi__browser__tools__read({}));
-text(await tools.rolandkakonyi__browser__tools__diagnostics({ panel: 'errors' }));
-image(await tools.rolandkakonyi__browser__tools__screenshot({}));
+await tools.quangthai__browser__tools__navigate({ url: 'http://localhost:3000' });
+text(await tools.quangthai__browser__tools__read({}));
+text(await tools.quangthai__browser__tools__diagnostics({ panel: 'errors' }));
+image(await tools.quangthai__browser__tools__screenshot({}));
 ```
 
 ## Contribute
