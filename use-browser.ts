@@ -20,10 +20,10 @@ export function useBrowser(run: Run) {
 	const pendingSize = useRef<Viewport | undefined>(undefined);
 	const busyUntil = useRef(0);
 	const wake = useRef<() => void>(() => {});
-	const poll = useEffectEvent((since?: number) => {
+	const poll = useEffectEvent((since?: number, knownTabs?: string) => {
 		const size = pendingSize.current;
 		pendingSize.current = undefined;
-		return run({ action: "state", since, pane: size });
+		return run({ action: "state", since, knownTabs, pane: size });
 	});
 	useEffect(() => {
 		let closed = false;
@@ -37,11 +37,16 @@ export function useBrowser(run: Run) {
 			let interval = 250;
 			if (!document.hidden && pane.current?.checkVisibility?.() !== false) {
 				try {
-					const reply = await poll(previous?.revision);
+					const reply = await poll(previous?.revision, previous?.tabsVersion);
 					if (closed) return;
 					setConnectionError("");
 					setInstallation(reply.installation);
 					let next = reply.state;
+					if (next?.reuseTabs) {
+						if (!previous?.tabsVersion || previous.tabsVersion !== next.tabsVersion)
+							throw new Error("Refreshing browser tabs.");
+						next = { ...next, tabs: previous.tabs, reuseTabs: undefined };
+					}
 					human.current = next?.control === "human";
 					if (next?.active) {
 						if (next.frame || next.active !== previous?.active) busyUntil.current = start + 1200;
@@ -54,7 +59,8 @@ export function useBrowser(run: Run) {
 							next = { ...next, frame: previous.frame };
 					}
 					// Idle polls often contain identical metadata. Never serialize the base64 frame.
-					const signature = next && JSON.stringify({ ...next, frame: undefined });
+					const signature =
+						next && JSON.stringify({ ...next, frame: undefined, tabs: next.tabsVersion ? undefined : next.tabs });
 					if (metadata !== signature || previous?.frame !== next?.frame) setState(next);
 					metadata = signature;
 					previous = next;

@@ -1,6 +1,9 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { SavedTabs } from "../saved-tabs.ts";
 import { fixture } from "./fixture.ts";
 
 // Optional local benchmark. Python psutil samples only this test's process tree.
@@ -25,7 +28,51 @@ print(json.dumps(dict(count=len(children),rss=round(sum(x[0] for x in children)/
 	) as { count: number; rss: number; cpu: number; free: number };
 }
 
-test("Local Chromium profile", async (t) => {
+test("Restore twelve tabs", { skip: !process.env.BENCH_RESTORE }, async (t) => {
+	for (let cycle = 1; cycle <= 3; cycle++) {
+		const { root, url, engine, human, requests } = await fixture(t);
+		const file = join(root, "profiles", `${createHash("sha256").update("project").digest("hex")}.tabs.json`);
+		const store = new SavedTabs(file);
+		await store.load();
+		store.set(
+			"main",
+			Array.from({ length: 12 }, (_, i) => ({
+				id: String(i),
+				url: `${url}${i}`,
+				title: `Page ${i}`,
+				active: i === 5,
+			})),
+		);
+		await store.write();
+		if (sample().free < 750) throw new Error("Low free memory");
+		const start = performance.now();
+		await human({ action: "tabs" });
+		const opened = performance.now() - start;
+		await human({ action: "evaluate", script: "document.readyState" });
+		await delay(750);
+		const memory = sample();
+		let previous = (await human({ action: "state" })).state!;
+		let bytes = 0;
+		const polling = performance.now();
+		for (let i = 0; i < 100; i++) {
+			const reply = await human({ action: "state", since: previous.revision, knownTabs: previous.tabsVersion });
+			previous = reply.state!;
+			bytes += Buffer.byteLength(JSON.stringify({ ...previous, frame: undefined }));
+		}
+		console.log({
+			cycle,
+			openedMs: Math.round(opened),
+			chromeMiB: memory.rss,
+			processes: memory.count,
+			requests: requests.length,
+			pollMs: (performance.now() - polling) / 100,
+			metadataBytes: bytes / 100,
+		});
+		await engine.close();
+	}
+});
+
+test("Local Chromium profile", { skip: !!process.env.BENCH_RESTORE }, async (t) => {
 	for (const n of [1, 5, 10, 20]) {
 		const { state, run, url, evaluate, engine } = await fixture(t);
 		let count = 0;

@@ -14,6 +14,7 @@ import { testStep, validateWorkflow } from "./workflow-runner.ts";
 
 const idleTimeout = 30 * 60 * 1000;
 type Group = {
+	tabCache?: { version: string; tabs: BrowserState["tabs"] };
 	conversation: string;
 	tabs: (Tab | SleepingTab)[];
 	busy: number;
@@ -22,6 +23,25 @@ type Group = {
 	opened?: boolean;
 	agents: number;
 };
+
+// Compare the small fields directly. Serializing every favicon for every frame is expensive.
+function sameTabs(previous: BrowserState["tabs"], next: BrowserState["tabs"]) {
+	return (
+		previous.length === next.length &&
+		next.every((t, i) => {
+			const old = previous[i];
+			return (
+				t.id === old.id &&
+				t.title === old.title &&
+				t.url === old.url &&
+				t.failed === old.failed &&
+				t.pinned === old.pinned &&
+				t.sleeping === old.sleeping &&
+				t.icon === old.icon
+			);
+		})
+	);
+}
 
 /** Waits for `work`, or rejects as soon as a person takes over. */
 async function unlessAborted(work: Promise<void> | undefined, signal?: AbortSignal) {
@@ -212,16 +232,19 @@ class Project {
 		await this.saved.load();
 		const saved = this.saved.get(conversation);
 		if (!saved.length) await this.create(group);
+		// A blank Chromium page still owns a renderer. Allocate one only for the selected tab.
+		const selected = saved.find((tab) => tab.active) ?? saved.at(-1);
 		for (const tab of saved) {
+			if (tab !== selected) {
+				group.tabs.push(new SleepingTab(tab));
+				continue;
+			}
 			await this.create(group, tab);
-			if (tab.viewport) {
-				await group.active?.resize(tab.viewport);
-				if (group.active) group.active.fitPane = false;
+			if (tab.viewport && group.active) {
+				await group.active.resize(tab.viewport);
+				group.active.fitPane = false;
 			}
 		}
-		const index = saved.findIndex((tab) => tab.active);
-		const selected = group.tabs[index];
-		if (selected instanceof Tab) group.active = selected;
 		group.opened = true;
 		return saved.length > 0;
 	}
@@ -275,12 +298,18 @@ class Project {
 		}
 	}
 
-	private async state(group: Group, since?: number, watch = false): Promise<BrowserState> {
+	private async state(group: Group, since?: number, watch = false, knownTabs?: string): Promise<BrowserState> {
 		const active = group.active;
 		if (watch) await active?.watch();
-		const tabs = await Promise.all(group.tabs.map((tab) => tab.describe(watch)));
+		const tabs: BrowserState["tabs"] = await Promise.all(group.tabs.map((tab) => tab.describe(watch)));
+		if (watch && (!group.tabCache || !sameTabs(group.tabCache.tabs, tabs)))
+			group.tabCache = { version: randomUUID(), tabs };
+		const tabsVersion = watch ? group.tabCache?.version : undefined;
+		const reuseTabs = !!knownTabs && tabsVersion === knownTabs;
 		return {
-			tabs,
+			tabs: reuseTabs ? [] : tabs,
+			tabsVersion,
+			reuseTabs: reuseTabs || undefined,
 			active: active?.id ?? "",
 			debugRevision: watch ? active?.debugRevision : undefined,
 			agentReadOnly: watch ? this.readOnly : undefined,
@@ -627,7 +656,7 @@ class Project {
 		if (command.action === "state") {
 			if (group.active?.fitPane && !group.active.testView && command.pane) await group.active.resize(command.pane);
 			void group.active?.load();
-			return { state: await this.state(group, command.since, true) };
+			return { state: await this.state(group, command.since, true, command.knownTabs) };
 		}
 		if (command.action === "tabs") return { result: await this.state(group) };
 		if (command.action === "pin") {

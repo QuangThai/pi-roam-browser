@@ -1,5 +1,24 @@
 # Browser measurements on Windows
 
+## Restoring twelve tabs and polling tab metadata
+
+Run `$env:BENCH_RESTORE="1"` followed by `npm run benchmark` in PowerShell. Remove the environment variable to return to the original benchmark. This mode seeds twelve saved URLs on the local fixture, starts a fresh Chromium profile and times the first tabs response. It then loads the selected page, waits 750 ms and samples the Chrome processes below the test process with Python psutil. Each cycle uses a separate disposable profile.
+
+The baseline used the engine at `9d30d57`. The updated engine creates only the selected page and reports the other eleven tabs as sleeping. The original and updated versions each made two HTTP requests in every cycle.
+
+| Measurement | Original runs | Updated runs |
+| --- | --- | --- |
+| First tab list (ms) | 1102, 1103, 963 | 408, 377, 364 |
+| Chrome working sets summed (MiB) | 1075, 1084, 1087 | 521, 525, 521 |
+| Chrome processes | 19, 19, 20 | 9, 9, 8 |
+| State response bytes excluding JPEG | 960, 960, 960 | 287, 287, 287 |
+
+The last row averages 100 JSON responses after the initial full list. It excludes request bytes, the transport envelope and the image. The viewer echoes a version token when it has a list to reuse. An older viewer continues to receive the full list. Local state calls including JSON serialization remained below 0.01 ms on average in both configurations.
+
+These short runs measure startup with dormant tabs. They do not establish a CPU improvement or predict memory usage once all tabs have been opened. Working sets count shared pages more than once. The first tab list can arrive before page content is ready.
+
+## Initial baseline
+
 Measured on 2026-12-26 against 5eebb49 and the tab-title cache on browser-workflow. These are local observations from short runs with a disposable Chromium profile. They are unsuitable as CI thresholds.
 
 ## Method

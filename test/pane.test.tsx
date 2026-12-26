@@ -38,6 +38,29 @@ const initial: BrowserState = {
 	revision: 7,
 };
 
+it("retains tab labels on frame-only updates and accepts a replacement tab list", async () => {
+	const other = { id: "2", title: "Other", url };
+	const tabs = [...initial.tabs, other];
+	let replace = false;
+	page.render(
+		<BrowserPane
+			run={async (command) => {
+				if (command.action !== "state") return {};
+				if (!command.knownTabs) return { state: { ...initial, tabs, tabsVersion: "first" } };
+				return {
+					state: !replace
+						? { ...initial, tabsVersion: "first", reuseTabs: true, tabs: [], revision: 8, frame: "AQ==" }
+						: { ...initial, tabsVersion: "next", tabs: [{ ...initial.tabs[0], title: "Second title" }, other] },
+				};
+			}}
+			send={async () => {}}
+		/>,
+	);
+	await waitFor(() => assert.match(page.screen.getByAltText("Browser page").getAttribute("src") ?? "", /AQ==/));
+	assert.ok(page.screen.getByRole("button", { name: "Example" }));
+	replace = true;
+	await page.screen.findByRole("button", { name: "Second title" });
+});
 async function render(logs?: string[]) {
 	const commands: Command[] = [];
 	const batches: { notes: Annotation[]; message: string }[] = [];

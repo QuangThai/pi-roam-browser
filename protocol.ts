@@ -212,7 +212,12 @@ export const Command = union([
 	obj({ action: lit("elementHTML"), ...tab, ...position, selector }),
 	obj({ action: lit("clearLogs"), ...tab, panel }),
 	obj({ action: lit("capture"), ...tab, full: bool() }),
-	obj({ action: lit("state"), since: opt(int()), pane: opt(obj(parameters.resize)) }),
+	obj({
+		action: lit("state"),
+		since: opt(int()),
+		knownTabs: opt(str({ max: 64 })),
+		pane: opt(obj(parameters.resize)),
+	}),
 	obj({ action: oneOf("install", "servers", "takeover", "resume", "fit") }),
 	obj({ action: lit("annotate"), expected: opt(selector), ...position, width: opt(num()), height: opt(num()) }),
 	obj({ action: oneOf("back", "forward", "tabs", "screenshot") }),
@@ -276,6 +281,9 @@ export type DebugReport = {
 	loadMs?: number;
 };
 export type BrowserState = {
+	tabsVersion?: string;
+	/** Only set on the wire when the viewer already has this exact ordered tab list. */
+	reuseTabs?: boolean;
 	agentReadOnly?: boolean;
 	debugRevision?: number;
 	activity?: AgentActivity;

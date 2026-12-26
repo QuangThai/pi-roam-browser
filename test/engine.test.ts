@@ -120,6 +120,36 @@ test("a hard reload fetches what an ordinary one takes from the cache, and fails
 	await assert.rejects(run({ action: "reload", hard: true }), /ERR_CONNECTION_REFUSED/);
 });
 
+test("tab metadata is reused only by viewers with the current conversation snapshot", async (t) => {
+	const { run, human, url } = await fixture(t);
+	await run({ action: "navigate", url });
+	await run({ action: "tabs" });
+	const poll = async (knownTabs?: string) => (await human({ action: "state", knownTabs })).state!;
+	const first = await poll();
+	assert.ok(first.tabsVersion);
+	const repeated = await poll(first.tabsVersion);
+	assert.equal(repeated.reuseTabs, true);
+	assert.deepEqual(repeated.tabs, []);
+	const other = await poll();
+	assert.deepEqual(other.tabs, first.tabs);
+	const elsewhere = await run(
+		{ action: "state", knownTabs: first.tabsVersion },
+		{ agent: false, conversation: "other" },
+	);
+	assert.notEqual(elsewhere.state?.tabsVersion, first.tabsVersion);
+	assert.equal(elsewhere.state?.tabs.length, 1);
+	await human({ action: "pin", tab: first.active, pinned: true });
+	const pinned = await poll(first.tabsVersion);
+	assert.equal(pinned.tabs[0].pinned, true);
+	assert.notEqual(pinned.tabsVersion, first.tabsVersion);
+	assert.equal((await poll(other.tabsVersion)).tabs[0].pinned, true);
+	await human({ action: "evaluate", script: "document.title='Updated'" });
+	await human({ action: "tabs" });
+	assert.equal((await poll(pinned.tabsVersion)).tabs[0].title, "Updated");
+	await human({ action: "new", url });
+	assert.equal((await poll(pinned.tabsVersion)).tabs.length, 2);
+});
+
 test("tabs reopen after a restart as they were, each loading once it is used", async (t) => {
 	const { url, run, human, evaluate, requests, engine, folder, start } = await fixture(t);
 	await run({ action: "navigate", url: `${url}one` });
@@ -136,7 +166,12 @@ test("tabs reopen after a restart as they were, each loading once it is used", a
 	const scope = { folder, conversation: "main", project: "project" };
 	const again = (command: Command, agent = true) => next.run({ ...scope, agent }, command);
 	const after = (await again({ action: "tabs" })).result as BrowserState;
-	assert.deepEqual(after.tabs, before.tabs);
+	assert.deepEqual(
+		after.tabs,
+		before.tabs.map((tab, index) =>
+			index === 1 ? tab : { id: tab.id, url: tab.url, title: tab.title, pinned: tab.pinned, sleeping: true },
+		),
+	);
 	assert.equal(after.active, before.tabs[1].id);
 	assert.deepEqual(after.viewport, { width: 390, height: 844 });
 	assert.equal(after.fitPane, false);
@@ -147,6 +182,10 @@ test("tabs reopen after a restart as they were, each loading once it is used", a
 		["/two"],
 	);
 	// A new tab joins them, and one that a person closes stays closed.
+	await again({ action: "switch", tab: before.tabs[2].id });
+	assert.equal((await again({ action: "evaluate", script: "location.pathname" })).result, "/three");
+	assert.equal(requests.filter((path) => path === "/three").length, 1);
+	assert.equal(requests.filter((path) => path === "/one").length, 0);
 	await again({ action: "new", url: `${url}four` });
 	await again({ action: "close", tab: before.tabs[0].id });
 	await next.close();
