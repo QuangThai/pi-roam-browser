@@ -5,13 +5,16 @@ import { IconAction } from "./controls.tsx";
 import { DiagnosticReview, redact } from "./diagnostic-review.tsx";
 import ui from "./experience.module.css";
 import { Inspector, type Selection } from "./inspector.tsx";
+import { Waterfall } from "./network-inspector.tsx";
+import { timingRows } from "./network-view.ts";
 import styles from "./pane.module.css";
-import type { Panel, Point, Reply } from "./protocol.ts";
+import type { Panel, Point, Reply, RequestSummary } from "./protocol.ts";
 import { copyText } from "./style-utils.ts";
 import type { Run } from "./use-browser.ts";
 
 export type DevTool = Panel | "elements";
-type Read = { ids?: string[]; key: string; entries?: string[]; error?: string };
+type Read = { ids?: string[]; requests?: RequestSummary[]; key: string; entries?: string[]; error?: string };
+const fields = ["method", "status", "domain", "type"] as const;
 const tools: DevTool[] = ["console", "network", "errors", "elements"];
 const nothing: Record<Panel, string> = {
 	console: "No console messages yet.",
@@ -67,6 +70,7 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 	const [paused, setPaused] = useState(false);
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState("all");
+	const [facets, setFacets] = useState({ method: "", status: "", domain: "", type: "" });
 	const [notice, setNotice] = useState("");
 	const [clearing, setClearing] = useState(false);
 	const [sending, setSending] = useState(false);
@@ -76,8 +80,16 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 	const needle = query.trim().toLowerCase();
 	const filtered =
 		entries
-			?.map((entry, i) => ({ entry, id: read?.ids?.[i] }))
-			.filter(({ entry }) => matchesFilter(tool, entry, filter) && entry.toLowerCase().includes(needle)) ?? [];
+			?.map((entry, i) => ({ entry, id: read?.ids?.[i], request: read?.requests?.[i] }))
+			.filter(
+				({ entry, request }) =>
+					(!request || fields.every((key) => !facets[key] || request[key] === facets[key])) &&
+					matchesFilter(tool, entry, filter) &&
+					entry.toLowerCase().includes(needle),
+			) ?? [];
+	const times = filtered.flatMap(({ request }) => (request?.timing ? [request.timing] : []));
+	const start = Math.min(...times.map((t) => t.start));
+	const span = Math.max(1, ...times.map((t) => t.start - start + (t.total ?? t.firstByte ?? 0)));
 	const shown = filtered.map((row) => row.entry);
 	const text = shown.join("\n");
 	const atEnd = useRef(true);
@@ -100,6 +112,7 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 		setSent(undefined);
 		try {
 			await run({ action: "clearLogs", panel: tool, tab });
+			setFacets({ method: "", status: "", domain: "", type: "" });
 			reset();
 		} catch (reason) {
 			setNotice(String(reason));
@@ -174,6 +187,27 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 							<DeleteIcon />
 						</IconAction>
 					</div>
+					{read?.requests?.length ? (
+						<div className={styles.filters}>
+							{fields.map((key) => (
+								<select
+									key={key}
+									style={{ flex: "1 1 0" }}
+									aria-label={`Filter by ${key}`}
+									value={facets[key]}
+									onChange={(e) => setFacets({ ...facets, [key]: e.target.value })}
+								>
+									<option value="">{key[0].toUpperCase() + key.slice(1)}</option>
+									{[...new Set([facets[key], ...read.requests!.map((r) => r[key])])]
+										.filter(Boolean)
+										.sort()
+										.map((value) => (
+											<option key={value}>{value}</option>
+										))}
+								</select>
+							))}
+						</div>
+					) : null}
 					<div
 						ref={list}
 						className={styles.entries}
@@ -184,7 +218,7 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 						{read?.error ? (
 							<p>{read.error}</p>
 						) : shown.length ? (
-							filtered.map(({ entry, id }, index) => (
+							filtered.map(({ entry, id, request }, index) => (
 								<pre key={id ?? index} data-level={level(tool, entry)}>
 									{id ? (
 										<button
@@ -193,6 +227,7 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 											onClick={() => setReview({ id, text: entry })}
 										>
 											{networkRow(entry)}
+											{request?.timing && <Waterfall timing={request.timing} start={start} span={span} />}
 										</button>
 									) : (
 										entry
@@ -213,7 +248,18 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 							density="compact"
 							hierarchy="tertiary"
 							disabled={!shown.length}
-							onClick={() => setReview({ text: shown.slice(-50).join("\n") })}
+							onClick={() =>
+								setReview({
+									text: filtered
+										.slice(-50)
+										.map(({ entry, request }) =>
+											request?.timing
+												? `${entry} ${JSON.stringify(Object.fromEntries(timingRows(request.timing)))} ms`
+												: entry,
+										)
+										.join("\n"),
+								})
+							}
 						>
 							Analyze
 						</Button>
@@ -263,16 +309,17 @@ function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLEl
 			// Pi keeps the pane mounted behind other tabs.
 			if (!document.hidden && list.current?.checkVisibility?.() !== false) {
 				try {
-					const { result, requestIds } = await load(panel);
+					const { result, requestIds, requests } = await load(panel);
 					const entries = Array.isArray(result) ? result.map(String) : [];
 					if (closed) return;
 					setRead((last) =>
 						last?.key === key &&
 						last.entries &&
 						last.entries.join("\n") === entries.join("\n") &&
-						last.ids?.join() === requestIds?.join()
+						last.ids?.join() === requestIds?.join() &&
+						JSON.stringify(last.requests) === JSON.stringify(requests)
 							? last
-							: { key, entries, ids: requestIds },
+							: { key, entries, ids: requestIds, requests },
 					);
 				} catch (reason) {
 					if (closed) return;

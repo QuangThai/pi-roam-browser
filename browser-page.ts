@@ -4,7 +4,7 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Page, Request } from "playwright";
-import { networkDetail, safeUrl } from "./network-detail.ts";
+import { networkDetail, requestTiming, safeUrl } from "./network-detail.ts";
 import type { Command, Panel, Point, Region, Reply } from "./protocol.ts";
 
 // Track requests from their start, not just their response: a request made during
@@ -12,7 +12,7 @@ import type { Command, Panel, Point, Region, Reply } from "./protocol.ts";
 export function diagnostics(page: Page, paused: () => boolean) {
 	const panels: Record<Panel, string[]> = { console: [], errors: [], network: [] };
 	const privatePanels: Record<Panel, string[]> = { console: [], errors: [], network: [] };
-	const records: { id: string; request: Request; private: boolean }[] = [];
+	const records: { id: string; request: Request; private: boolean; status: string }[] = [];
 	const requests = new WeakMap<Request, boolean>();
 	function record(panel: Panel, value: string) {
 		const entries = (paused() ? privatePanels : panels)[panel];
@@ -21,7 +21,7 @@ export function diagnostics(page: Page, paused: () => boolean) {
 	}
 	function network(request: Request, status: string) {
 		if (requests.get(request) !== paused()) return;
-		records.push({ id: randomUUID(), request, private: paused() });
+		records.push({ id: randomUUID(), request, private: paused(), status });
 		const same = records.filter((r) => r.private === paused());
 		if (same.length > 100) records.splice(records.indexOf(same[0]), 1);
 		record("network", `${request.method()} ${status} ${request.resourceType()} ${safeUrl(request.url())}`);
@@ -37,11 +37,21 @@ export function diagnostics(page: Page, paused: () => boolean) {
 	});
 	page.on("pageerror", (error) => record("errors", error.stack ?? error.message));
 	return {
-		ids() {
-			return records
-				.filter((r) => !r.private || paused())
-				.slice(-100)
-				.map((r) => r.id);
+		summary() {
+			const visible = records.filter((r) => !r.private || paused()).slice(-100);
+			return {
+				requestIds: visible.map((r) => r.id),
+				requests: visible.map(({ request, status }) => {
+					const url = safeUrl(request.url());
+					return {
+						method: request.method(),
+						status: /^\d{3}$/.test(status) ? status : "Failed",
+						type: request.resourceType(),
+						domain: URL.canParse(url) ? new URL(url).host : "Other",
+						timing: requestTiming(request),
+					};
+				}),
+			};
 		},
 		async detail(id: string) {
 			const item = records.find((r) => r.id === id);

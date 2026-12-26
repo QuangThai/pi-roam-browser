@@ -35,7 +35,8 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 	const site = createServer((request, response) => {
 		if (request.url === "/probe") {
 			probes++;
-			response.end("ok");
+			response.setHeader("content-type", "application/json");
+			response.end(JSON.stringify({ state: { name: "ready", password: "hidden-value" } }));
 			return;
 		}
 		if (request.url === "/review") loads++;
@@ -103,6 +104,24 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 			.filter({ hasText: `${url}/probe` })
 			.first()
 			.waitFor();
+		await page.getByLabel("Filter by method").selectOption("GET");
+		await page.getByLabel("Filter by type").selectOption("fetch");
+		await page.getByLabel("Filter by status").selectOption("200");
+		await page.getByLabel("Filter by domain").selectOption(new URL(url).host);
+		const probe = page
+			.locator("pre button")
+			.filter({ hasText: `${url}/probe` })
+			.first();
+		await probe.locator('[title^="Start +"]').waitFor();
+		await probe.click();
+		const network = page.getByRole("dialog", { name: "Diagnostics" });
+		await network.getByText("Total", { exact: true }).waitFor();
+		await network.getByText(/redacted/).waitFor();
+		assert.doesNotMatch(await network.innerText(), /hidden-value/);
+		await network.getByLabel("Search Response body").fill("READY");
+		await network.getByText(/"ready"/).waitFor();
+		assert.doesNotMatch(await network.innerText(), /password/);
+		await network.getByRole("button", { name: "Close diagnostics" }).click();
 		await page.getByRole("button", { name: "Developer tools", exact: true }).click();
 		const responsive = page.getByRole("button", { name: "Responsive mode" });
 		await responsive.click();
@@ -402,6 +421,8 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await page.locator("pre button").first().click();
 		const details = page.getByRole("dialog", { name: "Diagnostics" });
 		await details.getByText("Response headers").waitFor();
+		await details.getByRole("button", { name: "Copy as cURL" }).click();
+		await page.waitForFunction(() => document.body.dataset.copied?.startsWith("curl -q --globoff"));
 		await details.getByRole("button", { name: "Review for Pi" }).click();
 		await details.getByRole("textbox").fill("Only share this diagnostic");
 		await details.getByRole("button", { name: "Send for analysis" }).click();

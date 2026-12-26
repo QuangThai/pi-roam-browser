@@ -5,6 +5,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import { command } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { Inspector } from "../inspector.tsx";
+import { RequestInspector } from "../network-inspector.tsx";
 import { BrowserPane } from "../pane.tsx";
 import type { Annotation, BrowserState, Command, Reply } from "../protocol.ts";
 import { shortcuts } from "../shortcuts.ts";
@@ -614,6 +615,31 @@ it("filters and pauses diagnostics, sends only the matches, and clears the selec
 	assert.deepEqual(commands, [{ action: "clearLogs", tab: "1", panel: "console" }]);
 	await click("Go live");
 	await page.screen.findByText("error: missing icon");
+});
+
+it("expands nested JSON for matches, collapses branches and reports missing keys", async () => {
+	page.render(
+		<RequestInspector
+			detail={{
+				url: "https://example.org/",
+				method: "GET",
+				request: {},
+				response: {},
+				payload: "No body",
+				body: JSON.stringify({ items: [{ title: "Example" }], other: 42 }),
+			}}
+		/>,
+	);
+	const filter = await page.screen.findByLabelText("Search Response body");
+	fireEvent.change(filter, { target: { value: "EXAMPLE" } });
+	const leaf = await page.screen.findByText("title");
+	const branch = leaf.closest("details")!;
+	assert.equal(branch.open, true);
+	assert.ok(!page.screen.queryByText("other"));
+	await page.user.click(branch.querySelector("summary")!);
+	assert.equal(branch.open, false);
+	fireEvent.change(filter, { target: { value: "absent" } });
+	await page.screen.findByText("No matches.");
 });
 
 it("separates failed requests from Fetch and XHR and sends the filtered subset", async () => {

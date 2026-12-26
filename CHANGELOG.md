@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Filter Network by method, status, host and resource type. Compare request timings in a waterfall, search structured payloads and responses, copy masked JSON or a cURL template, and review timings before asking Pi to analyze slow or failed requests.
+
 - Inspect the CSS box model, filter computed styles, copy individual declarations and review DOM ancestry and accessibility attributes in Elements.
 
 - Release inactive background pages after five minutes and reload them on selection. Preserve fixed sizes and try to restore scroll position. Slow down screencast acknowledgements during passive viewing.

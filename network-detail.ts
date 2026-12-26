@@ -1,5 +1,22 @@
 import type { Request } from "playwright";
-import type { NetworkDetail } from "./protocol.ts";
+import type { NetworkDetail, RequestTiming } from "./protocol.ts";
+
+export function requestTiming(request: Request): RequestTiming | undefined {
+	const t = request.timing();
+	if (!(t.startTime > 0)) return;
+	function duration(from: number, to: number) {
+		return from >= 0 && to >= from ? Math.round((to - from) * 10) / 10 : undefined;
+	}
+	return {
+		start: t.startTime,
+		firstByte: duration(0, t.responseStart),
+		total: duration(0, t.responseEnd),
+		dns: duration(t.domainLookupStart, t.domainLookupEnd),
+		connect: duration(t.connectStart, t.connectEnd),
+		wait: duration(t.requestStart, t.responseStart),
+		download: duration(t.responseStart, t.responseEnd),
+	};
+}
 
 export function safeUrl(value: string) {
 	if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return "[non-web URL]";
@@ -47,11 +64,15 @@ function parse(text: string, type: string) {
 	if (!text) return "No body";
 	if (text.length > 65536) return "Body too large";
 	try {
-		const value = type.includes("application/x-www-form-urlencoded")
+		const value = type.toLowerCase().includes("application/x-www-form-urlencoded")
 			? Object.fromEntries(new URLSearchParams(text))
 			: JSON.parse(text);
 		if (typeof value !== "object" || !value) return "Scalar body hidden";
-		return JSON.stringify(masked(value), null, 2).slice(0, 8192);
+		const preview = masked(value);
+		const pretty = JSON.stringify(preview, null, 2);
+		if (pretty.length <= 8192) return pretty;
+		const compact = JSON.stringify(preview);
+		return compact.length <= 8192 ? compact : `${pretty.slice(0, 8160)}\n… Preview truncated`;
 	} catch {
 		return "Unsupported body";
 	}
@@ -84,5 +105,13 @@ export async function networkDetail(request: Request): Promise<NetworkDetail> {
 			clearTimeout(timer);
 		}
 	} else if (response) body = "Only uncompressed JSON with a known size up to 64 KiB is shown";
-	return { request: req, response: res, payload, body };
+	return {
+		method: request.method(),
+		url: safeUrl(request.url()),
+		timing: requestTiming(request),
+		request: req,
+		response: res,
+		payload,
+		body,
+	};
 }

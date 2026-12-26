@@ -192,7 +192,26 @@ export type Verification = {
 	errors: string[];
 	failed: string[];
 };
+export type RequestTiming = {
+	start: number;
+	firstByte?: number;
+	total?: number;
+	dns?: number;
+	connect?: number;
+	wait?: number;
+	download?: number;
+};
+export type RequestSummary = {
+	method: string;
+	status: string;
+	type: string;
+	domain: string;
+	timing?: RequestTiming;
+};
 export type NetworkDetail = {
+	method: string;
+	url: string;
+	timing?: RequestTiming;
 	request: Record<string, string>;
 	response: Record<string, string>;
 	payload: string;
@@ -202,6 +221,7 @@ export type Reply = {
 	shots?: DeviceShot[];
 	verification?: Verification;
 	requestIds?: string[];
+	requests?: RequestSummary[];
 	detail?: NetworkDetail;
 	preview?: { region: Region; scroll: Point };
 	library?: Library;

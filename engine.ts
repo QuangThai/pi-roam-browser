@@ -460,7 +460,7 @@ class Project {
 		if (command.action === "diagnostics")
 			return {
 				result: tab.logs.read(command.panel),
-				requestIds: !signal && command.panel === "network" ? tab.logs.ids() : undefined,
+				...(!signal && command.panel === "network" ? tab.logs.summary() : {}),
 			};
 		if (command.action === "responsive" || command.action === "verify") {
 			if (tab.id !== command.tab || this.measuring) throw new Error("Select the page again.");

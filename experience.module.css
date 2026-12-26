@@ -118,6 +118,87 @@
 	width: 100%;
 	padding: 4px 0;
 }
+.waterfall {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font: var(--meta);
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+	margin-top: 4px;
+}
+.waterfall > span:last-child {
+	width: 12ch;
+	text-align: right;
+}
+.waterfall > span:first-child {
+	position: relative;
+	height: 7px;
+	flex: 1;
+	background:
+		repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 10%),
+		var(--semantic-color-background-fill-secondary);
+	overflow: hidden;
+	border-radius: 2px;
+}
+.waterfall i,
+.waterfall b {
+	display: block;
+	height: 100%;
+}
+.waterfall i {
+	position: absolute;
+	min-width: 3px;
+	background: #40b898;
+	border-radius: 2px;
+	overflow: hidden;
+}
+.waterfall b {
+	background: #668bee;
+}
+.timings {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+	gap: 6px;
+	margin: 6px 0 14px;
+}
+.timings div {
+	padding: 6px 10px;
+	border-inline-start: 2px solid #668bee;
+	background: var(--semantic-color-background-fill-secondary);
+}
+.timings dt {
+	font: var(--meta);
+	color: var(--muted);
+}
+.timings dd {
+	margin: 0;
+	font: var(--semantic-typography-code-secondary);
+}
+.json input {
+	min-width: 0;
+	flex: 1;
+	background: var(--semantic-color-background-fill-secondary);
+	color: inherit;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 6px;
+	font: inherit;
+}
+.json details {
+	font: var(--semantic-typography-code-secondary);
+	padding-inline-start: 12px;
+	border-inline-start: 1px solid var(--line);
+}
+.json > details {
+	margin-top: 8px;
+}
+.json summary {
+	cursor: pointer;
+}
+.json b {
+	color: var(--semantic-color-text-information);
+}
 .request:hover,
 .options button:enabled:hover,
 .dialog :where(header) button:hover {

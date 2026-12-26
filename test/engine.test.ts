@@ -507,14 +507,25 @@ test("request details mask secrets, require the owner and expire on resume", asy
 	const index = entries.findIndex((line) => line.includes("/api"));
 	assert.ok(index >= 0);
 	assert.doesNotMatch(entries[index], /hidden/);
+	const row = logs.requests![index];
+	assert.equal(row.domain, new URL(url).host);
+	assert.equal(row.method, "POST");
+	assert.equal(row.status, "200");
+	assert.equal(row.type, "fetch");
+	assert.ok(row.timing && row.timing.start > 0);
 	const command = { action: "networkDetail", tab, id: logs.requestIds![index] } as const;
 	await assert.rejects(run(command), /owner/);
 	const detail = (await human(command)).detail!;
 	assert.match(detail.payload, /sample/);
 	assert.match(detail.body, /received/);
+	assert.ok(detail.timing?.total !== undefined);
+	assert.equal(detail.url, new URL("/api", url).href);
 	assert.doesNotMatch(JSON.stringify(detail), /hidden|set-cookie|authorization/i);
 	await human({ action: "resume" });
 	await assert.rejects(human(command), /no longer/);
+	const resumed = await run({ action: "diagnostics", panel: "network" });
+	assert.equal(resumed.requests, undefined);
+	assert.equal(resumed.requestIds, undefined);
 });
 
 test("responsive snapshots report overflow and restore viewport and scroll", async (t) => {
