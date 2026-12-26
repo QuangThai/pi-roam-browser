@@ -503,6 +503,13 @@
 	font-variant-numeric: tabular-nums;
 	opacity: 0.75;
 }
+/* At the end of a menu item, whose own end slot only holds an icon. In a popup, so without the pane's variables. */
+.keys {
+	float: right;
+	margin-inline-start: 16px;
+	color: var(--semantic-color-text-secondary);
+	font-size: inherit;
+}
 .custom,
 .zoom {
 	display: flex;

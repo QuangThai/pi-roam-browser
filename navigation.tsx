@@ -212,13 +212,8 @@ function More({
 			<Menu.Portal container={container}>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
-						<Menu.Item
-							icon={<RefreshIcon />}
-							endAdornment={hardReloadKeys}
-							disabled={!onHardReload}
-							onClick={onHardReload}
-						>
-							Hard reload
+						<Menu.Item icon={<RefreshIcon />} disabled={!onHardReload} onClick={onHardReload}>
+							Hard reload {hardReloadKeys && <small className={styles.keys}>{hardReloadKeys}</small>}
 						</Menu.Item>
 						<Menu.Item
 							icon={<OpenInNewIcon />}

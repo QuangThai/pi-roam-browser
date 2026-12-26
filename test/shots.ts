@@ -83,6 +83,9 @@ async function shots(page: Page) {
 	await page.screenshot({ path: join(out, `${values.name}-agent-light.png`) });
 	const button = (name: string) => page.getByRole("button", { name, exact: true });
 	await shoot("page");
+	await button("More browser actions").click();
+	await shoot("more");
+	await page.keyboard.press("Escape");
 	const screen = page.getByRole("application", { name: "Interactive browser" });
 	await screen.click({ button: "right", position: { x: 90, y: 230 } });
 	await shoot("menu");
