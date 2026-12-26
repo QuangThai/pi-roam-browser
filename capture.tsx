@@ -9,6 +9,7 @@ import { changesOverlay } from "./pixels.ts";
 import type { Point, Region, Viewport } from "./protocol.ts";
 import { contactSheet } from "./responsive.tsx";
 import { bounds } from "./screen.tsx";
+import { ScreenshotEditor } from "./screenshot-editor.tsx";
 import type { Run } from "./use-browser.ts";
 import { percentText } from "./visual-diff.ts";
 
@@ -53,6 +54,7 @@ function crop(image: HTMLImageElement, region: Region) {
 export function Capture({ tab, run, send, close, before, keep }: Props) {
 	const [baseline, setBaseline] = useState("");
 	const [compare, toggle] = useState(false);
+	const [editing, edit] = useState(false);
 	useEffect(() => {
 		if (!before) {
 			setBaseline("");
@@ -171,190 +173,214 @@ export function Capture({ tab, run, send, close, before, keep }: Props) {
 		<dialog
 			ref={dialog}
 			className={styles.capture}
+			data-editing={editing}
 			aria-label="Screenshot"
 			onCancel={(e) => {
 				e.preventDefault();
-				if (!busy) close();
+				if (!busy && !editing) close();
 			}}
 		>
-			<div className={styles.panelHead}>
-				{(["Viewport", "Full page", "Region"] as const).map((item) => (
-					<button
-						type="button"
-						key={item}
-						aria-pressed={mode === item}
-						disabled={busy}
-						onClick={() => refresh({ mode: item })}
-					>
-						{item}
-					</button>
-				))}
-				<span className={styles.space} />
-				<IconAction label="Retake screenshot" disabled={busy} onClick={() => refresh({ mode })}>
-					<RefreshIcon />
-				</IconAction>
-				<IconAction label="Close screenshot" disabled={busy} onClick={close}>
-					<CloseIcon />
-				</IconAction>
-			</div>
-			<div className={styles.preview} data-full={mode === "Full page" && !compare} data-comparing={compare}>
-				{compare ? (
-					delta ? (
-						<Comparison
-							before={baseline}
-							after={source}
-							delta={delta}
-							difference={difference}
-							threshold={threshold}
-							onThreshold={setThreshold}
-							ignore={ignore}
-							onIgnore={setIgnore}
-						/>
-					) : (
-						<span role={mismatch ? "alert" : undefined}>{mismatch ?? "Comparing…"}</span>
-					)
-				) : source ? (
-					<div className={styles.paper}>
-						<img
-							src={source}
-							alt="Screenshot preview"
-							draggable={false}
-							data-selecting={selecting}
-							onLoad={(e) =>
-								setSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })
-							}
-							onPointerDown={(event) => {
-								if (!selecting || !size || busy || event.button !== 0) return;
-								event.currentTarget.setPointerCapture(event.pointerId);
-								start.current = locationInImage(event);
-							}}
-							onPointerMove={(event) => drag(event)}
-							onPointerUp={(event) => drag(event, true)}
-							onPointerCancel={() => {
-								start.current = null;
-								setRegion(undefined);
-							}}
-						/>
-						{region && size && <div className={styles.region} style={bounds(region, size)} />}
-					</div>
-				) : (
-					!error && <span>Capturing…</span>
-				)}
-			</div>
-			<div className={ui.compare}>
-				<Button
-					density="compact"
-					hierarchy="tertiary"
-					disabled={!ready}
-					onClick={() => {
-						keep(file);
-						toggle(false);
-						setNote("Before saved for this tab");
+			{editing ? (
+				<ScreenshotEditor
+					source={source}
+					before={!!before}
+					cancel={() => edit(false)}
+					apply={(result) => {
+						setSource("");
+						setSize(undefined);
+						setFile(result);
+						setNote("Edits applied");
+						setError("");
+						edit(false);
 					}}
-				>
-					{before ? "Replace before" : "Keep as before"}
-				</Button>
-				{before && (
-					<>
-						<Button
-							density="compact"
-							hierarchy="secondary"
-							disabled={busy || !baseline || (!compare && !ready)}
-							onClick={() => {
-								setIgnore([]);
-								toggle(!compare);
-							}}
-						>
-							{compare ? "Single view" : "Compare"}
-						</Button>
+				/>
+			) : (
+				<>
+					<div className={styles.panelHead}>
+						{(["Viewport", "Full page", "Region"] as const).map((item) => (
+							<button
+								type="button"
+								key={item}
+								aria-pressed={mode === item}
+								disabled={busy}
+								onClick={() => refresh({ mode: item })}
+							>
+								{item}
+							</button>
+						))}
+						<span className={styles.space} />
+						<IconAction label="Retake screenshot" disabled={busy} onClick={() => refresh({ mode })}>
+							<RefreshIcon />
+						</IconAction>
+						<IconAction label="Close screenshot" disabled={busy} onClick={close}>
+							<CloseIcon />
+						</IconAction>
+					</div>
+					<div className={styles.preview} data-full={mode === "Full page" && !compare} data-comparing={compare}>
+						{compare ? (
+							delta ? (
+								<Comparison
+									before={baseline}
+									after={source}
+									delta={delta}
+									difference={difference}
+									threshold={threshold}
+									onThreshold={setThreshold}
+									ignore={ignore}
+									onIgnore={setIgnore}
+								/>
+							) : (
+								<span role={mismatch ? "alert" : undefined}>{mismatch ?? "Comparing…"}</span>
+							)
+						) : source ? (
+							<div className={styles.paper}>
+								<img
+									src={source}
+									alt="Screenshot preview"
+									draggable={false}
+									data-selecting={selecting}
+									onLoad={(e) =>
+										setSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })
+									}
+									onPointerDown={(event) => {
+										if (!selecting || !size || busy || event.button !== 0) return;
+										event.currentTarget.setPointerCapture(event.pointerId);
+										start.current = locationInImage(event);
+									}}
+									onPointerMove={(event) => drag(event)}
+									onPointerUp={(event) => drag(event, true)}
+									onPointerCancel={() => {
+										start.current = null;
+										setRegion(undefined);
+									}}
+								/>
+								{region && size && <div className={styles.region} style={bounds(region, size)} />}
+							</div>
+						) : (
+							!error && <span>Capturing…</span>
+						)}
+					</div>
+					<div className={ui.compare}>
+						{!compare && (
+							<Button density="compact" hierarchy="secondary" disabled={!ready} onClick={() => edit(true)}>
+								Edit screenshot
+							</Button>
+						)}
 						<Button
 							density="compact"
 							hierarchy="tertiary"
-							disabled={busy}
+							disabled={!ready}
 							onClick={() => {
+								keep(file);
 								toggle(false);
-								keep();
+								setNote("Before saved for this tab");
 							}}
 						>
-							Discard before
+							{before ? "Replace before" : "Keep as before"}
 						</Button>
-					</>
-				)}
-			</div>
-			<div className={styles.captureFoot}>
-				{error && <div role="alert">{error}</div>}
-				<output>
-					{selecting
-						? "Drag over the preview to select a region"
-						: note || (size && `PNG · ${size.width} × ${size.height}`)}
-				</output>
-				<textarea
-					aria-label="Screenshot message"
-					placeholder="Ask Pi about this screenshot…"
-					rows={2}
-					value={message}
-					disabled={busy}
-					onChange={(event) => setMessage(event.target.value)}
-				/>
-				<div className={styles.captureActions}>
-					<Button
-						density="compact"
-						hierarchy="secondary"
-						disabled={!ready}
-						onClick={() =>
-							void perform(async () => {
-								if (!navigator.clipboard?.write || !window.ClipboardItem)
-									throw new Error("Clipboard unavailable. Save the PNG instead.");
-								await navigator.clipboard.write([
-									new ClipboardItem({ "image/png": compare ? comparison() : file! }),
-								]);
-								setNote("Copied to clipboard");
-							})
-						}
-					>
-						Copy
-					</Button>
-					<Button
-						density="compact"
-						hierarchy="secondary"
-						disabled={!ready}
-						onClick={() =>
-							void perform(async () => {
-								const link = document.createElement("a");
-								const href = compare ? URL.createObjectURL(await comparison()) : source;
-								link.href = href;
-								link.download = compare ? "comparison.png" : "browser.png";
-								link.click();
-								if (compare) setTimeout(() => URL.revokeObjectURL(href), 30000);
-							})
-						}
-					>
-						Save PNG
-					</Button>
-					<span className={styles.space} />
-					<Button
-						density="compact"
-						hierarchy="primary"
-						disabled={!ready}
-						onClick={() =>
-							void perform(async () => {
-								if (compare)
-									await send(
-										await comparison(),
-										`${
-											message.trim() ||
-											"Compare these before and after screenshots. Identify visual changes and likely regressions."
-										}${difference ? `\nMeasured: ${percentText(difference)} at a color tolerance of ${threshold}%.` : ""}`,
-									);
-								else await send(file!, message);
-								close();
-							})
-						}
-					>
-						{compare ? "Send comparison" : "Send to Chat"}
-					</Button>
-				</div>
-			</div>
+						{before && (
+							<>
+								<Button
+									density="compact"
+									hierarchy="secondary"
+									disabled={busy || !baseline || (!compare && !ready)}
+									onClick={() => {
+										setIgnore([]);
+										toggle(!compare);
+									}}
+								>
+									{compare ? "Single view" : "Compare"}
+								</Button>
+								<Button
+									density="compact"
+									hierarchy="tertiary"
+									disabled={busy}
+									onClick={() => {
+										toggle(false);
+										keep();
+									}}
+								>
+									Discard before
+								</Button>
+							</>
+						)}
+					</div>
+					<div className={styles.captureFoot}>
+						{error && <div role="alert">{error}</div>}
+						<output>
+							{selecting
+								? "Drag over the preview to select a region"
+								: note || (size && `PNG · ${size.width} × ${size.height}`)}
+						</output>
+						<textarea
+							aria-label="Screenshot message"
+							placeholder="Ask Pi about this screenshot…"
+							rows={2}
+							value={message}
+							disabled={busy}
+							onChange={(event) => setMessage(event.target.value)}
+						/>
+						<div className={styles.captureActions}>
+							<Button
+								density="compact"
+								hierarchy="secondary"
+								disabled={!ready}
+								onClick={() =>
+									void perform(async () => {
+										if (!navigator.clipboard?.write || !window.ClipboardItem)
+											throw new Error("Clipboard unavailable. Save the PNG instead.");
+										await navigator.clipboard.write([
+											new ClipboardItem({ "image/png": compare ? comparison() : file! }),
+										]);
+										setNote("Copied to clipboard");
+									})
+								}
+							>
+								Copy
+							</Button>
+							<Button
+								density="compact"
+								hierarchy="secondary"
+								disabled={!ready}
+								onClick={() =>
+									void perform(async () => {
+										const link = document.createElement("a");
+										const href = compare ? URL.createObjectURL(await comparison()) : source;
+										link.href = href;
+										link.download = compare ? "comparison.png" : "browser.png";
+										link.click();
+										if (compare) setTimeout(() => URL.revokeObjectURL(href), 30000);
+									})
+								}
+							>
+								Save PNG
+							</Button>
+							<span className={styles.space} />
+							<Button
+								density="compact"
+								hierarchy="primary"
+								disabled={!ready}
+								onClick={() =>
+									void perform(async () => {
+										if (compare)
+											await send(
+												await comparison(),
+												`${
+													message.trim() ||
+													"Compare these before and after screenshots. Identify visual changes and likely regressions."
+												}${difference ? `\nMeasured: ${percentText(difference)} at a color tolerance of ${threshold}%.` : ""}`,
+											);
+										else await send(file!, message);
+										close();
+									})
+								}
+							>
+								{compare ? "Send comparison" : "Send to Chat"}
+							</Button>
+						</div>
+					</div>
+				</>
+			)}
 		</dialog>
 	);
 }

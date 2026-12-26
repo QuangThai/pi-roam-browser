@@ -1,5 +1,7 @@
 # Security
 
+Screenshot edits stay in the viewer until you export or send them. Redact covers pixels with an opaque fill in the applied PNG. Editing does not remove the original content from the website, existing files, clipboard history or the separately saved Before image. A comparison includes that Before image. Check every image for sensitive content, especially near redaction edges.
+
 Debug runs a read-only scan on the active page outside takeover. The initial message includes the symptom you enter, aggregate measurements and opaque tab and page identifiers. It excludes raw logs, URLs, screenshots, form values and request bodies. Pi may use other enabled tools to inspect logs, project code and the live page during investigation. Page data can be misleading. Review the message before sending.
 
 Diagnosis and fix modes issue different instructions to Pi. Existing conversation permissions still govern its tools. The checkbox does not change those permissions or create a read-only sandbox. Take over to interrupt browser access. Use the conversation controls to stop other agent work.

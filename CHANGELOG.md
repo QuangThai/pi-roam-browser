@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Edit frozen screenshots with arrows, boxes, freehand strokes, highlights, text, numbered markers, solid redactions and cropping. Zoom, pan, undo or redo before applying the edits to the PNG.
+
 - Run saved tests across up to four Chromium viewport sizes. Filter results by size, optionally fail on horizontal overflow and restore the original viewport after the run.
 
 - Save Recorder workflows per project, edit CSS targets, add assertions and run selected tests with automatic waits. Review failures with Pi or copy a Playwright test. The test library and editor share a responsive dialog.

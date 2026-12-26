@@ -230,6 +230,69 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		const preview = dialog.getByRole("img", { name: "Screenshot preview" });
 		await preview.waitFor();
 		await dialog.getByRole("button", { name: "Keep as before" }).click();
+		await dialog.getByRole("button", { name: "Edit screenshot" }).click();
+		const editor = dialog.getByLabel("Edit screenshot", { exact: true });
+		await page.waitForFunction(() => document.querySelector<HTMLCanvasElement>("dialog canvas")?.width !== 300);
+		const editTool = async (name: string) => dialog.getByRole("button", { name, exact: true }).click();
+		async function mark(name: string, from: number, to: number) {
+			await editTool(name);
+			const bounds = await editor.boundingBox();
+			assert.ok(bounds);
+			await page.mouse.move(bounds.x + bounds.width * from, bounds.y + bounds.height * from);
+			await page.mouse.down();
+			await page.mouse.move(bounds.x + bounds.width * to, bounds.y + bounds.height * to);
+			await page.mouse.up();
+		}
+		await mark("Arrow", 0.1, 0.3);
+		await mark("Box", 0.6, 0.8);
+		await mark("Pen", 0.15, 0.24);
+		await mark("Highlight", 0.65, 0.8);
+		await mark("Number", 0.2, 0.2);
+		await editTool("Text");
+		await dialog.getByLabel("Text label").fill("Check");
+		await mark("Text", 0.65, 0.65);
+		await mark("Redact", 0.55, 0.45);
+		const center = () =>
+			editor.evaluate((el: HTMLCanvasElement) =>
+				Array.from(el.getContext("2d")!.getImageData(el.width / 2, el.height / 2, 1, 1).data),
+			);
+		assert.deepEqual(await center(), [17, 19, 24, 255]);
+		await editTool("Undo");
+		assert.notDeepEqual(await center(), [17, 19, 24, 255]);
+		await editTool("Redo");
+		await page.keyboard.press("Control+z");
+		assert.notDeepEqual(await center(), [17, 19, 24, 255]);
+		await page.keyboard.press("Control+Shift+z");
+		assert.deepEqual(await center(), [17, 19, 24, 255]);
+		await dialog.getByLabel("Image zoom").selectOption("200");
+		await mark("Pan", 0.2, 0.1);
+		assert.ok(await editor.evaluate((el) => el.parentElement!.scrollTop > 0));
+		await dialog.getByLabel("Image zoom").selectOption("0");
+		const initialWidth = await editor.evaluate((el: HTMLCanvasElement) => el.width);
+		await mark("Crop", 0.05, 0.95);
+		assert.ok(Math.abs((await editor.evaluate((el: HTMLCanvasElement) => el.width)) - 0.9 * initialWidth) < 4);
+		if (process.env.EDITOR_SHOT) await dialog.screenshot({ path: process.env.EDITOR_SHOT });
+		await dialog.evaluate((el) => {
+			el.style.width = "360px";
+		});
+		await editTool("Text");
+		assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+		if (process.env.EDITOR_SHOT) await dialog.screenshot({ path: `${process.env.EDITOR_SHOT}.narrow.png` });
+		await dialog.evaluate((el) => el.style.removeProperty("width"));
+		await editTool("Cancel");
+		await editTool("Keep editing");
+		await editTool("Apply edits");
+		await dialog.getByText("Edits applied").waitFor();
+		await preview.waitFor();
+		assert.deepEqual(
+			await preview.evaluate(async (img: HTMLImageElement) => {
+				await img.decode();
+				const ctx = document.createElement("canvas").getContext("2d")!;
+				ctx.drawImage(img, -Math.floor(img.naturalWidth / 2), -Math.floor(img.naturalHeight / 2));
+				return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+			}),
+			[17, 19, 24, 255],
+		);
 		// Keep the OS clipboard untouched while checking the PNG passed to the Clipboard API.
 		await page.evaluate(() =>
 			Object.defineProperty(navigator, "clipboard", {
