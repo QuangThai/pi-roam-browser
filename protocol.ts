@@ -61,6 +61,25 @@ export const Preferences = obj({
 });
 export type Preferences = Static<typeof Preferences>;
 export type Device = Static<typeof Device>;
+const workspaceName = str({ min: 1, max: 80 });
+const workspaceRef = { id: tab.tab, revision: tab.tab };
+export const Workspace = obj({
+	...workspaceRef,
+	name: workspaceName,
+	updated: int(),
+	full: bool(),
+	tabs: arr(
+		obj({
+			url,
+			title: str({ max: 300 }),
+			active: opt(bool()),
+			pinned: opt(bool()),
+			viewport: opt(obj(parameters.resize)),
+			scroll: opt(obj(position)),
+		}),
+	),
+});
+export type Workspace = Static<typeof Workspace>;
 export type Library = {
 	bookmarks: { url: string; title: string }[];
 	history: { url: string; time: number }[];
@@ -136,6 +155,17 @@ export const Workflow = obj({ name: workflowName, start: route, steps: arr(workf
 export type Workflow = Static<typeof Workflow>;
 export type RecordedTarget = { signature: string; tag: string; route?: string; selector?: string };
 export const Command = union([
+	obj({ action: lit("workspaces") }),
+	obj({
+		action: lit("saveWorkspace"),
+		name: workspaceName,
+		full: bool(),
+		selected: arr(obj({ id: tab.tab, url })),
+		replace: opt(obj(workspaceRef)),
+	}),
+	obj({ action: lit("renameWorkspace"), ...workspaceRef, name: workspaceName }),
+	obj({ action: lit("deleteWorkspace"), ...workspaceRef }),
+	obj({ action: lit("restoreWorkspace"), ...workspaceRef }),
 	obj({ action: lit("workflows"), ...tab, save: opt(Workflow), remove: opt(workflowName) }),
 	obj({ action: lit("testViewport"), ...tab, id: tab.tab, device: opt(Device) }),
 	obj({
@@ -339,6 +369,7 @@ export type PerformanceReport = {
 	};
 };
 export type Reply = {
+	workspaces?: Workspace[];
 	workflows?: Workflow[];
 	waiting?: string;
 	recorded?: RecordedTarget;

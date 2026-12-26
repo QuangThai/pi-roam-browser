@@ -7,10 +7,12 @@ import styles from "./pane.module.css";
 import type { BrowserState, Command, Library, Viewport } from "./protocol.ts";
 import type { Run } from "./use-browser.ts";
 import { presets, zooms } from "./viewport.tsx";
+import { Workspaces } from "./workspaces.tsx";
 
-const sections = ["Bookmarks", "History", "Devices", "Settings"] as const;
+const sections = ["Bookmarks", "History", "Workspaces", "Devices", "Settings"] as const;
 export type Section = (typeof sections)[number];
 type Props = {
+	tabs: BrowserState["tabs"];
 	initial: Section;
 	run: Run;
 	tab: BrowserState["tabs"][number] | undefined;
@@ -22,7 +24,7 @@ type Props = {
 function dimensions(size?: Viewport) {
 	return size ? `${size.width} × ${size.height}` : "";
 }
-export function LibraryDialog({ initial, run, tab, close, visit, apply }: Props) {
+export function LibraryDialog({ initial, run, tab, tabs, close, visit, apply }: Props) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [section, setSection] = useState(initial);
 	const [data, setData] = useState<Library>();
@@ -98,6 +100,7 @@ export function LibraryDialog({ initial, run, tab, close, visit, apply }: Props)
 				</IconAction>
 			</div>
 			<div className={styles.libraryBody} key={section}>
+				{section === "Workspaces" && <Workspaces run={run} tabs={tabs} active={tab?.id} close={close} />}
 				{data && (bookmarks || section === "History") && (
 					<>
 						<div className={styles.librarySearch}>

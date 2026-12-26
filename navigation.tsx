@@ -194,7 +194,7 @@ type ToolbarProps = {
 	annotating: boolean;
 	comments: number;
 	onAnnotate: () => void;
-	onLibrary: (section: "Bookmarks" | "Settings") => void;
+	onLibrary: (section: "Bookmarks" | "Settings" | "Workspaces") => void;
 	onResponsive?: () => void;
 	onVerify?: () => void;
 	onCapture?: () => void;
@@ -508,6 +508,9 @@ function More({
 					<Menu.Popup>
 						<Menu.Item icon={<HistoryIcon />} onClick={() => onLibrary("Bookmarks")}>
 							Bookmarks and history
+						</Menu.Item>
+						<Menu.Item icon={<OpenInNewIcon />} onClick={() => onLibrary("Workspaces")}>
+							Workspaces
 						</Menu.Item>
 						{pin && (
 							<Menu.Item icon={<PublicIcon />} onClick={pin}>

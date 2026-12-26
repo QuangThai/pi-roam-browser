@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { BrowserContext, chromium, Page } from "playwright";
 import { pageAction } from "./browser-page.ts";
@@ -307,10 +307,16 @@ class Project {
 				action === "profile" ||
 				action === "debug");
 		const library = ["library", "bookmark", "forget", "preferences", "device"].includes(action);
+		const workspaceAction =
+			action === "workspaces" ||
+			action === "saveWorkspace" ||
+			action === "renameWorkspace" ||
+			action === "deleteWorkspace";
 		const gesture =
 			!agent &&
 			!poll &&
 			!library &&
+			!workspaceAction &&
 			action !== "tabs" &&
 			action !== "networkDetail" &&
 			action !== "resetCSS" &&
@@ -429,6 +435,29 @@ class Project {
 			this.touch();
 			return { preview: await tab.editor.apply(command.selection, command.patch) };
 		}
+		if (workspaceAction) {
+			if (this.closing) await this.closing;
+			if (action !== "saveWorkspace") return { workspaces: await this.saved.workspaces(command) };
+			const group = this.groups.get(conversation);
+			const selected = new Map(command.selected.map((item) => [item.id, item.url]));
+			const chosen = group?.tabs.filter((t) => selected.has(t.id)) ?? [];
+			if (!group || chosen.length !== command.selected.length)
+				throw new Error("The selected tabs changed. Review them again.");
+			const active = chosen.find((t) => t === group.active) ?? chosen[0];
+			const snapshot = chosen.map((t) => {
+				const saved = t.save(t === active);
+				if (saved.url !== selected.get(t.id)) throw new Error("A selected page changed. Review the tabs again.");
+				return {
+					url: saved.url,
+					title: saved.title,
+					active: saved.active,
+					pinned: saved.pinned,
+					viewport: saved.viewport,
+					scroll: t instanceof Tab ? (t.restoreScroll ?? t.scroll) : t.position,
+				};
+			});
+			return { workspaces: await this.saved.workspaces(command, snapshot) };
+		}
 		if (library) {
 			if (this.closing) await this.closing;
 			return { library: await this.saved.library(conversation, command) };
@@ -512,6 +541,37 @@ class Project {
 	}
 
 	private async act(group: Group, command: Command, folder: string, signal?: AbortSignal): Promise<Reply> {
+		if (command.action === "restoreWorkspace") {
+			const workspace = this.saved.workspace(command);
+			const additions = workspace.tabs.map(({ scroll, ...saved }) => {
+				const url = new URL(saved.url);
+				if (!/^https?:$/.test(url.protocol) || url.username || url.password)
+					throw new Error("Unsupported workspace URL.");
+				return new SleepingTab({ ...saved, id: randomUUID() }, scroll);
+			});
+			const current = additions[workspace.tabs.findIndex((t) => t.active)] ?? additions[0];
+			if (!current) throw new Error("Workspace is empty.");
+			const pinned = group.tabs.filter((t) => t.pinned).length;
+			group.tabs.splice(pinned, 0, ...additions.filter((t) => t.pinned));
+			group.tabs.push(...additions.filter((t) => !t.pinned));
+			let selected: Tab;
+			try {
+				selected = await this.wake(group, current);
+			} catch (error) {
+				group.tabs = group.tabs.filter((t) => !additions.some((a) => a.id === t.id));
+				throw error;
+			}
+			if (group.active) {
+				group.active.inactiveSince = Date.now();
+				void group.active.editor.release();
+				group.active.feedback.clear();
+				group.active.stop();
+			}
+			group.active = selected;
+			this.changed();
+			void selected.load();
+			return {};
+		}
 		if (command.action === "state") {
 			if (group.active?.fitPane && !group.active.testView && command.pane) await group.active.resize(command.pane);
 			void group.active?.load();

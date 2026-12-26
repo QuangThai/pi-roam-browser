@@ -1,5 +1,7 @@
 # Security
 
+Named workspaces are shared across conversations within a project. Only the owner can list, modify or restore them. A snapshot stores page titles, HTTP(S) addresses, order, pins, active tab, fixed dimensions and available scroll positions. It excludes embedded URL credentials and omits queries and fragments by default. Titles and paths can still contain private information. Review the selection before saving. Workspaces do not copy cookies, form contents, screenshots or JavaScript state. Restored pages use the project's existing browser profile and may already be signed in. Delete named workspaces separately from clearing history or disabling automatic restore.
+
 Screenshot edits stay in the viewer until you export or send them. Redact covers pixels with an opaque fill in the applied PNG. Editing does not remove the original content from the website, existing files, clipboard history or the separately saved Before image. A comparison includes that Before image. Check every image for sensitive content, especially near redaction edges.
 
 Debug runs a read-only scan on the active page outside takeover. The initial message includes the symptom you enter, aggregate measurements and opaque tab and page identifiers. It excludes raw logs, URLs, screenshots, form values and request bodies. Pi may use other enabled tools to inspect logs, project code and the live page during investigation. Page data can be misleading. Review the message before sending.

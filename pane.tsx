@@ -409,6 +409,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 							)}
 							{section && (
 								<LibraryDialog
+									tabs={state.tabs}
 									initial={section}
 									run={run}
 									tab={tab}

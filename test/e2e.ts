@@ -626,9 +626,46 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		const library = page.getByRole("dialog", { name: "Browser library" });
 		await library.getByRole("button", { name: "Bookmark page" }).click();
 		await library.getByRole("button", { name: "Remove bookmark", exact: true }).waitFor();
+		await library.getByRole("button", { name: "Workspaces", exact: true }).click();
+		await library.getByRole("button", { name: "Save tabs" }).click();
+		await library.getByLabel("Workspace name").fill("QA tabs");
+		await library.getByRole("button", { name: "Save workspace", exact: true }).click();
+		await library.getByText("Workspace saved.").waitFor();
+		await library.getByLabel("Search workspaces").fill("QA");
+		await library.getByRole("button", { name: "Review", exact: true }).click();
+		if (process.env.WORKSPACE_SHOT) await library.screenshot({ path: process.env.WORKSPACE_SHOT });
+		await library.evaluate((el) => {
+			el.style.width = "360px";
+		});
+		assert.ok(
+			await library.evaluate((el) =>
+				[el, ...el.querySelectorAll("section,section>div")].every(
+					(node) => node.scrollWidth <= node.clientWidth + 1,
+				),
+			),
+		);
+		if (process.env.WORKSPACE_SHOT) await library.screenshot({ path: `${process.env.WORKSPACE_SHOT}.narrow.png` });
+		await library.evaluate((el) => el.style.removeProperty("width"));
+		await library.getByRole("button", { name: "Rename", exact: true }).click();
+		await library.getByLabel("Workspace name").fill("QA review");
+		await library.getByRole("button", { name: "Save name" }).click();
+		await library.getByText("QA review", { exact: true }).waitFor();
 		await library.getByRole("button", { name: "History", exact: true }).click();
 		await library.getByRole("searchbox").fill("preview");
 		await library.locator('button[title$="/preview"]').waitFor();
+		await library.getByRole("button", { name: "Close browser library" }).click();
+		const count = await tabs.count();
+		await more.click();
+		await page.getByRole("menuitem", { name: "Workspaces" }).click();
+		await library.getByRole("button", { name: "Review", exact: true }).click();
+		await library.getByRole("button", { name: "Open workspace" }).click();
+		await tabs.nth(count).waitFor();
+		await more.click();
+		await page.getByRole("menuitem", { name: "Workspaces" }).click();
+		await library.getByRole("button", { name: "Review", exact: true }).click();
+		await library.getByRole("button", { name: "Delete", exact: true }).click();
+		await library.getByRole("button", { name: "Confirm deletion" }).click();
+		await library.getByText(/Workspace deleted/).waitFor();
 		await library.getByRole("button", { name: "Close browser library" }).click();
 		await responsive.click();
 		await page.getByRole("button", { name: "Manage devices" }).click();

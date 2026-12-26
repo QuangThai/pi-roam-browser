@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Save selected tabs as named project workspaces, search and update saved groups, and restore them alongside the current tabs with background pages loaded on demand.
+
 - Edit frozen screenshots with arrows, boxes, freehand strokes, highlights, text, numbered markers, solid redactions and cropping. Zoom, pan, undo or redo before applying the edits to the PNG.
 
 - Run saved tests across up to four Chromium viewport sizes. Filter results by size, optionally fail on horizontal overflow and restore the original viewport after the run.

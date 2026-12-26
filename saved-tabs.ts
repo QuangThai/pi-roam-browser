@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { arr, bool, checkValue, int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 
-import { type Command, Device, type Library, Preferences, Workflow } from "./protocol.ts";
+import { type Command, Device, type Library, Preferences, Workflow, Workspace } from "./protocol.ts";
 
 const SavedTab = obj({
 	pinned: opt(bool()),
@@ -15,6 +16,7 @@ const SavedTab = obj({
 });
 const Saved = arr(obj({ conversation: str(), tabs: arr(SavedTab) }));
 const Store = obj({
+	workspaces: opt(arr(Workspace)),
 	workflows: opt(arr(Workflow)),
 	tabs: Saved,
 	bookmarks: arr(obj({ url: str(), title: str() })),
@@ -60,6 +62,52 @@ export class SavedTabs {
 	}
 	get devices() {
 		return this.data.devices;
+	}
+	workspace(ref: Pick<Workspace, "id" | "revision">) {
+		const item = this.data.workspaces?.find((w) => w.id === ref.id && w.revision === ref.revision);
+		if (!item) throw new Error("Workspace changed. Reopen the list and try again.");
+		return item;
+	}
+	async workspaces(
+		command: Extract<Command, { action: "workspaces" | "saveWorkspace" | "renameWorkspace" | "deleteWorkspace" }>,
+		snapshot?: Workspace["tabs"],
+	) {
+		await this.load();
+		const previous = this.data.workspaces ?? [];
+		if (command.action === "workspaces") return previous;
+		const ref = command.action === "saveWorkspace" ? command.replace : command;
+		const old = ref ? this.workspace(ref) : undefined;
+		const next = previous.filter((w) => w !== old);
+		if (command.action !== "deleteWorkspace") {
+			const name = command.name.trim();
+			if (!name || next.some((w) => w.name.toLowerCase() === name.toLowerCase()))
+				throw new Error("Choose a unique workspace name.");
+			const full = command.action === "saveWorkspace" ? command.full : old!.full;
+			const tabs = command.action === "saveWorkspace" ? snapshot : old!.tabs;
+			if (!tabs?.length || tabs.length > 50) throw new Error("Select 1 to 50 web tabs.");
+			const cleaned = tabs.map((t) => {
+				const page = web(t.url);
+				if (!page) throw new Error("Only HTTP and HTTPS pages can be saved.");
+				return { ...t, url: full ? page.href : page.origin + page.pathname };
+			});
+			next.unshift({
+				name,
+				full,
+				tabs: cleaned,
+				id: old?.id ?? randomUUID(),
+				revision: randomUUID(),
+				updated: Date.now(),
+			});
+		}
+		if (next.length > 30 || JSON.stringify(next).length > 1000000)
+			throw new Error("Workspace limit reached. Remove a workspace or select fewer tabs.");
+		this.data.workspaces = next;
+		await this.write();
+		if (!this.written) {
+			if (this.data.workspaces === next) this.data.workspaces = previous;
+			throw new Error("Could not save workspaces.");
+		}
+		return next;
 	}
 	visit(conversation: string, value: string) {
 		if (!this.settings.remember) return;
