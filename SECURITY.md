@@ -1,5 +1,7 @@
 # Security
 
+The mounted pane keeps up to 20 recent addresses without credentials, query or fragment, and up to 10 full manually closed URLs for reopening. Paths and closed URLs can contain secrets. These two lists are in memory and disappear when the view unmounts. A hidden pane may remain mounted. Icons are rendered in Chromium from declared same-origin or inline images and passed to the pane as small PNGs.
+
 ## Report privately
 
 [Report a vulnerability on GitHub](https://github.com/rolandkakonyi/pi-roam-browser/security/advisories/new) rather than opening a public issue. Include the Pi Roam and plugin versions, OS, expected boundary, what happened, and a minimal example using a local fixture or test account.

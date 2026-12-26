@@ -40,6 +40,7 @@ async function render() {
 	async function run(command: Command): Promise<Reply> {
 		if (command.action === "state")
 			return { state: { ...state, frame: command.since === state.revision ? undefined : state.frame } };
+		if (command.action === "servers") return { servers: [{ url: "http://localhost:5173/", title: "Shop" }] };
 		if (command.action !== "diagnostics") commands.push(command);
 		switch (command.action) {
 			case "takeover":
@@ -427,4 +428,57 @@ it("shows the address of a reopened page that could not be loaded", async () => 
 	];
 	const address = page.screen.getByLabelText<HTMLInputElement>("Address");
 	await waitFor(() => assert.equal(address.value, "localhost:4000"));
+});
+it("chooses a dev server with the keyboard and switches to an existing tab", async () => {
+	const { commands, state } = await render();
+	const input = page.screen.getByLabelText<HTMLInputElement>("Address");
+	await page.user.click(input);
+	await page.user.keyboard("shop");
+	await page.screen.findByRole("option", { name: /Shop/ });
+	await page.user.keyboard("{ArrowDown}{Enter}");
+	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "navigate", url: "http://localhost:5173/" }));
+	state.tabs = [...state.tabs, { id: "2", url: "http://localhost:5173/", title: "Store" }];
+	await click("Store");
+	await page.user.click(input);
+	await page.user.click(await page.screen.findByRole("option", { name: /Store/ }));
+	assert.deepEqual(commands.at(-1), { action: "switch", tab: "2" });
+});
+
+it("duplicates a tab and reopens a tab closed by middle click", async () => {
+	const { state, commands, surface } = await render();
+	state.tabs = [...state.tabs, { id: "2", url: "https://example.com/", title: "Other" }];
+	const other = await page.screen.findByRole("button", { name: "Other" });
+	fireEvent.contextMenu(other);
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Duplicate tab" }));
+	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "new", url: "https://example.com/" }));
+	fireEvent.mouseDown(other, { button: 1 });
+	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "close", tab: "2" }));
+	surface.focus();
+	await page.user.keyboard("{Alt>}{Shift>}t{/Shift}{/Alt}");
+	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "new", url: "https://example.com/" }));
+});
+
+it("keeps recent addresses without credentials, query or fragment", async () => {
+	const { state } = await render();
+	const address = page.screen.getByLabelText<HTMLInputElement>("Address");
+	state.tabs = [{ id: "1", title: "Site", url: "https://user:secret@example.com/account?token=secret#private" }];
+	await waitFor(() => assert.match(address.value, /account/));
+	state.tabs = initial.tabs;
+	await waitFor(() => assert.equal(address.value, "localhost:3000"));
+	await page.user.click(address);
+	const recent = await page.screen.findByRole("option", { name: "example.com/account" });
+	assert.equal(recent.title, "https://example.com/account");
+});
+
+it("closes only the tabs to the right of the context menu target", async () => {
+	const { state, commands } = await render();
+	state.tabs = [...state.tabs, { id: "2", title: "Middle", url }, { id: "3", title: "Last", url }];
+	fireEvent.contextMenu(await page.screen.findByRole("button", { name: "Middle" }));
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Close tabs to the right" }));
+	await waitFor(() =>
+		assert.deepEqual(
+			commands.filter((c) => c.action === "close"),
+			[{ action: "close", tab: "3" }],
+		),
+	);
 });

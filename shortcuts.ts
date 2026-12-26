@@ -2,7 +2,7 @@ import { type Command, useKeyMatch } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "./messages.ts";
 import { browserPlugin } from "./plugin.ts";
 
-type Name = "address" | "reload" | "hardReload" | "back" | "forward" | "newTab" | "closeTab";
+type Name = "address" | "reload" | "hardReload" | "back" | "forward" | "newTab" | "closeTab" | "reopenTab";
 
 function shortcut(id: string, title: Name, keys: Command["keys"]): Command {
 	return { id: browserPlugin.id(id), title: messages.message(title), keys };
@@ -25,6 +25,7 @@ export const shortcuts = {
 		{ key: "mod+]", platform: "mac" },
 	]),
 	newTab: shortcut("new-tab", "newTab", ["alt+t"]),
+	reopenTab: shortcut("reopen-tab", "reopenTab", ["alt+shift+t"]),
 	closeTab: shortcut("close-tab", "closeTab", ["alt+w"]),
 };
 
@@ -38,6 +39,7 @@ export function useShortcutMatch() {
 		useKeyMatch(shortcuts.forward),
 		useKeyMatch(shortcuts.newTab),
 		useKeyMatch(shortcuts.closeTab),
+		useKeyMatch(shortcuts.reopenTab),
 	];
 	return (event: KeyboardEvent) => matches.some((match) => match(event));
 }

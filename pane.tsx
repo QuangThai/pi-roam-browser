@@ -20,7 +20,7 @@ import type { Annotation, BrowserState, Command, Point } from "./protocol.ts";
 import { Screen } from "./screen.tsx";
 import { Empty, Start } from "./start.tsx";
 import { useTerminalLinks } from "./terminal-links.tsx";
-import { type Run, useBrowser } from "./use-browser.ts";
+import { type Act, type Run, useBrowser } from "./use-browser.ts";
 import { Viewport } from "./viewport.tsx";
 
 type BrowserProps = {
@@ -151,6 +151,23 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 			reopen={() => run({ action: "tabs" }).catch((reason) => setError(String(reason)))}
 		/>
 	);
+	// Keep manually closed addresses only for the lifetime of this conversation view.
+	const [closed, setClosed] = useState<string[]>([]);
+	const manage: Act = (command, done) => {
+		if (command.action !== "close") return act(command, done);
+		const target = state?.tabs.find((t) => t.id === command.tab);
+		const address = target?.failed ?? target?.url;
+		act(command, (reply) => {
+			if (address && /^https?:/i.test(address)) setClosed((list) => [address, ...list].slice(0, 10));
+			done?.(reply);
+		});
+	};
+	const reopen = closed.length
+		? () => {
+				act({ action: "new", url: closed[0] });
+				setClosed((list) => list.slice(1));
+			}
+		: undefined;
 	// Chromium's own error page has an address of its own: show the one that failed, if it was opened here.
 	const failed = tab?.url.startsWith("chrome-error:");
 	const url = failed ? (visited?.tab === active ? visited.url : (tab?.failed ?? "")) : tab?.url;
@@ -174,11 +191,13 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 						/>
 					) : (
 						<>
-							<Tabs state={state} act={act} onNewTab={newTab} />
+							<Tabs state={state} act={manage} onNewTab={newTab} />
 							<Toolbar
+								run={run}
+								reopen={reopen}
 								state={state}
 								url={url}
-								act={act}
+								act={manage}
 								onVisit={visit}
 								onNewTab={newTab}
 								typeNext={typeNext}

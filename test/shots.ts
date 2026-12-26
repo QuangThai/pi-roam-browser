@@ -118,7 +118,12 @@ async function shots(page: Page) {
 	await page.getByText("Open a page").waitFor();
 	// A look at the ports of this device takes a second.
 	await page.waitForTimeout(1500);
+	await shoot("suggestions");
+	await page.keyboard.press("Escape");
 	await shoot("start");
+	await button("Trail planner").click({ button: "right" });
+	await shoot("tab-menu");
+	await page.keyboard.press("Escape");
 	await page.getByRole("textbox", { name: "Address" }).fill("localhost:65530");
 	await page.keyboard.press("Enter");
 	await page.getByRole("alert").waitFor();

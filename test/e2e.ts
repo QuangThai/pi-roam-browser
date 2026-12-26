@@ -170,6 +170,18 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		);
 		assert.equal(probes, 3);
 		assert.equal(browser.contexts()[0].pages().length, 1);
+		const tabs = page.locator("[data-browser-pane] li[data-active]");
+		await tabs.nth(1).waitFor();
+		await tabs.first().dragTo(tabs.nth(1));
+		await page.locator('[data-browser-pane] li[data-active="true"]:first-child').waitFor();
+		await tabs.last().click({ button: "middle" });
+		await tabs.first().waitFor({ state: "detached" });
+		await screen.focus();
+		await page.keyboard.press("Alt+Shift+t");
+		await tabs.nth(1).waitFor();
+		await page.waitForFunction(() =>
+			document.querySelector<HTMLInputElement>('input[aria-label="Address"]')?.value.includes("/review"),
+		);
 		assert.deepEqual(server.errors, []);
 		assert.deepEqual(server.pageErrors, []);
 	} finally {

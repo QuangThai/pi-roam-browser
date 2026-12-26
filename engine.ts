@@ -10,6 +10,21 @@ const viewport = { width: 1280, height: 800 };
 const idleTimeout = 30 * 60 * 1000;
 let revision = 0;
 
+// Resolve icons in Chromium, never by sending a site's URL to the viewer or a favicon service.
+async function pageIcon() {
+	const link = document.querySelector<HTMLLinkElement>('link[rel~="icon" i]');
+	if (!link || !link.href || (!link.href.startsWith("data:image/") && new URL(link.href).origin !== location.origin))
+		return;
+	const image = new Image();
+	image.crossOrigin = "anonymous";
+	image.src = link.href;
+	await image.decode();
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = 16;
+	canvas.getContext("2d")?.drawImage(image, 0, 0, 16, 16);
+	return canvas.toDataURL();
+}
+
 class Tab {
 	readonly id: string;
 	readonly page: Page;
@@ -21,6 +36,8 @@ class Tab {
 	fitPane = true;
 	scroll?: Point;
 	title: string;
+	private nextTitle = 0;
+	private icon?: string;
 	/** The last web page opened here, also one that could not be loaded. */
 	url: string;
 	/** A reopened tab loads once it is looked at or used, so that many tabs don't all load at once. */
@@ -43,6 +60,8 @@ class Tab {
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			this.arriving = false;
+			this.nextTitle = 0;
+
 			const url = frame.url();
 			if (isWebPage(url)) this.url = url;
 			// Chromium's error page: the address that failed is worth keeping, as its server may only be stopped.
@@ -51,7 +70,23 @@ class Tab {
 			if (!this.unloaded) this.title = "";
 			changed();
 		});
-		page.on("domcontentloaded", () => void this.readTitle().then(changed));
+		page.on("domcontentloaded", () => {
+			this.icon = undefined;
+			void this.readTitle().then(changed);
+			const at = page.url();
+			if (isWebPage(at))
+				void page
+					.evaluate(pageIcon)
+					.then((icon) => {
+						if (
+							page.url() === at &&
+							typeof icon === "string" &&
+							/^data:image\/png;base64,[a-zA-Z0-9+/=]{1,2048}$/.test(icon)
+						)
+							this.icon = icon;
+					})
+					.catch(() => {});
+		});
 	}
 
 	get failed() {
@@ -62,10 +97,20 @@ class Tab {
 		if (!this.unloaded) this.title = await this.page.title().catch(() => "");
 	}
 
-	async describe() {
-		await this.readTitle();
+	async describe(watch: boolean) {
+		// A frame poll shouldn't ask every renderer for its title on every frame.
+		if (!watch || Date.now() >= this.nextTitle) {
+			this.nextTitle = Date.now() + 1000;
+			await this.readTitle();
+		}
 		const url = this.unloaded ? this.url : this.page.url();
-		return { id: this.id, title: this.title, url, failed: this.failed ? this.url : undefined };
+		return {
+			id: this.id,
+			title: this.title,
+			url,
+			icon: watch ? this.icon : undefined,
+			failed: this.failed ? this.url : undefined,
+		};
 	}
 
 	save(active: boolean): SavedTab {
@@ -96,6 +141,10 @@ class Tab {
 			throw new Error("Viewport dimensions must be integers between 100 and 4096");
 		const current = this.page.viewportSize();
 		if (current?.width === width && current.height === height) return;
+		// The previous JPEG and scroll offset belong to the old coordinate space.
+		this.frame = undefined;
+		this.scroll = undefined;
+		this.revision = ++revision;
 		await this.page.setViewportSize({ width, height });
 		const session = await this.session;
 		await session?.send("Emulation.setVisibleSize", { width, height });
@@ -299,7 +348,7 @@ class Project {
 	private async state(group: Group, since?: number, watch = false): Promise<BrowserState> {
 		const active = group.active;
 		if (watch) await active?.watch();
-		const tabs = await Promise.all(group.tabs.map((tab) => tab.describe()));
+		const tabs = await Promise.all(group.tabs.map((tab) => tab.describe(watch)));
 		return {
 			tabs,
 			active: active?.id ?? "",
@@ -315,7 +364,7 @@ class Project {
 	async run(scope: Scope, command: Command): Promise<Reply> {
 		const { agent, conversation } = scope;
 		const { action } = command;
-		if (agent && ["state", "takeover", "resume", "install", "servers", "fit"].includes(action))
+		if (agent && ["state", "takeover", "resume", "install", "servers", "fit", "moveTab"].includes(action))
 			throw new Error("This action is reserved for the browser owner");
 		if (this.closing) await this.closing;
 		const signal = agent ? this.access.signal : undefined;
@@ -379,6 +428,14 @@ class Project {
 			return { state: await this.state(group, command.since, true) };
 		}
 		if (command.action === "tabs") return { result: await this.state(group) };
+		if (command.action === "moveTab") {
+			const from = group.tabs.findIndex((t) => t.id === command.tab);
+			const to = group.tabs.findIndex((t) => t.id === command.target);
+			if (from < 0 || to < 0) throw new Error("Tab not found in this conversation");
+			group.tabs.splice(to, 0, ...group.tabs.splice(from, 1));
+			this.changed();
+			return {};
+		}
 		if (command.action === "switch" || command.action === "close") {
 			const tab = group.tabs.find((tab) => tab.id === command.tab);
 			if (!tab) throw new Error("Tab not found in this conversation");

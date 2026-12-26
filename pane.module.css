@@ -78,10 +78,13 @@
 	padding-inline: 4px;
 }
 .tabs {
+	padding: 0;
+	margin: 0;
+	list-style: none;
 	overflow-x: auto;
 	scrollbar-width: none;
 }
-.tabs > div {
+.tabs > li[data-active] {
 	display: flex;
 	align-items: center;
 	flex: 0 1 168px;
@@ -89,14 +92,14 @@
 	border-radius: var(--radius);
 	color: var(--muted);
 }
-.tabs > div:hover {
+.tabs > li[data-active]:hover {
 	background: var(--hover);
 }
-.tabs > div[data-active="true"] {
+.tabs > li[data-active="true"] {
 	background: var(--semantic-color-background-fill-secondary);
 	color: inherit;
 }
-.tabs > div > button:first-child {
+.tabs > li[data-active] > button:first-child {
 	flex: 1;
 	min-width: 0;
 	height: 28px;
@@ -106,7 +109,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.tabs > div:not([data-active="true"], :hover, :focus-within) > button:last-child {
+.tabs > li[data-active]:not([data-active="true"], :hover, :focus-within) > button:last-child {
 	visibility: hidden;
 }
 .address {
@@ -545,4 +548,65 @@
 .zoom button:disabled {
 	opacity: 0.4;
 	cursor: default;
+}
+.toolbar {
+	position: relative;
+}
+.suggestions {
+	position: absolute;
+	inset: calc(100% + 4px) 4px auto;
+	z-index: 8;
+	max-height: min(320px, 48vh);
+	overflow: auto;
+	padding: 4px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+}
+.suggestions small {
+	display: block;
+	color: var(--muted);
+	padding: 6px 8px 3px;
+}
+.suggestions button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 6px 8px;
+	border: none;
+	border-radius: var(--radius);
+	color: inherit;
+	font: inherit;
+	background: transparent;
+	cursor: pointer;
+}
+.suggestions button:hover {
+	background: var(--hover);
+}
+.suggestions button[aria-selected="true"] {
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+.suggestions span,
+.tabs button span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.suggestions span + span {
+	margin-left: auto;
+	color: var(--muted);
+	max-width: 40%;
+}
+.tabs > li[data-active] > button:first-child {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.tabs > li[data-active] > button:first-child :is(img, svg) {
+	width: 14px;
+	height: 14px;
+	flex: none;
 }

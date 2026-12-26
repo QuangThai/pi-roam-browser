@@ -4,55 +4,150 @@ import {
 	ChevronRightIcon,
 	CloseSmallIcon,
 	CodeIcon,
+	ContextMenu,
 	DrawIcon,
 	ImageIcon,
 	Menu,
 	MoreHorizIcon,
 	OpenInFullIcon,
 	OpenInNewIcon,
+	PublicIcon,
 	RefreshIcon,
 	UploadFileIcon,
 	useCommand,
 	useCommandKeys,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { externalUrl, shortUrl, toUrl } from "./address.ts";
 import { IconAction, usePopupContainer } from "./controls.tsx";
 import styles from "./pane.module.css";
-import type { BrowserState } from "./protocol.ts";
+import type { BrowserState, LocalServer } from "./protocol.ts";
 import { shortcuts } from "./shortcuts.ts";
-import type { Act } from "./use-browser.ts";
+import type { Act, Run } from "./use-browser.ts";
 
 /** Pi's own row of tabs already names the pane, so the pages' tabs only take a row when there is a choice. */
 export function Tabs({ state, act, onNewTab }: Pick<ToolbarProps, "state" | "act" | "onNewTab">) {
 	const keys = useCommandKeys(shortcuts.newTab);
+	const strip = useRef<HTMLUListElement>(null);
+	const drag = useRef<string | undefined>(undefined);
+	const order = state.tabs.map((t) => t.id).join(",");
+	useLayoutEffect(() => {
+		if (order && state.active)
+			strip.current
+				?.querySelector('[data-active="true"]')
+				?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	}, [order, state.active]);
 	if (state.tabs.length < 2) return null;
 	return (
-		<div className={styles.tabs}>
-			{state.tabs.map((tab) => (
-				<div key={tab.id} data-active={tab.id === state.active}>
-					<button
-						type="button"
-						title={tab.url}
-						aria-current={tab.id === state.active}
-						onClick={() => act({ action: "switch", tab: tab.id })}
-					>
-						{tab.title || shortUrl(tab.url) || "New tab"}
-					</button>
-					<IconAction label={`Close ${tab.title || "tab"}`} onClick={() => act({ action: "close", tab: tab.id })}>
-						<CloseSmallIcon />
-					</IconAction>
-				</div>
+		<ul className={styles.tabs} ref={strip}>
+			{state.tabs.map((tab, index) => (
+				<PageTab key={tab.id} {...{ state, act, index, drag }} />
 			))}
-			<IconAction label="New tab" keys={keys} onClick={onNewTab}>
-				<AddIcon />
-			</IconAction>
-		</div>
+			<li>
+				<IconAction label="New tab" keys={keys} onClick={onNewTab}>
+					<AddIcon />
+				</IconAction>
+			</li>
+		</ul>
+	);
+}
+
+function PageTab({
+	state,
+	act,
+	index,
+	drag,
+}: {
+	state: BrowserState;
+	act: Act;
+	index: number;
+	drag: RefObject<string | undefined>;
+}) {
+	const popup = usePopup();
+	const container = usePopupContainer();
+	const tab = state.tabs[index];
+	const url = tab.failed ?? tab.url;
+	const close = () => act({ action: "close", tab: tab.id });
+	function closeGroup(right: boolean) {
+		const targets = state.tabs.filter((other, i) => other.id !== tab.id && (!right || i > index));
+		if (targets.some((t) => t.id === state.active)) act({ action: "switch", tab: tab.id });
+		for (const t of targets) act({ action: "close", tab: t.id });
+	}
+	return (
+		<ContextMenu.Root popup={popup}>
+			<ContextMenu.Trigger
+				render={
+					<li
+						data-active={tab.id === state.active}
+						draggable
+						onDragStart={(e) => {
+							drag.current = tab.id;
+							e.dataTransfer.effectAllowed = "move";
+							e.dataTransfer.setData("application/x-browser-tab", tab.id);
+						}}
+						onDragEnd={() => {
+							drag.current = undefined;
+						}}
+						onDragOver={(e) => {
+							if (drag.current) e.preventDefault();
+						}}
+						onDrop={(e) => {
+							e.preventDefault();
+							if (drag.current && drag.current !== tab.id)
+								act({ action: "moveTab", tab: drag.current, target: tab.id });
+							drag.current = undefined;
+						}}
+						onMouseDownCapture={(e) => {
+							if (e.button === 1) {
+								e.preventDefault();
+								close();
+							}
+						}}
+					/>
+				}
+			>
+				<button
+					type="button"
+					title={url}
+					aria-current={tab.id === state.active}
+					onClick={() => act({ action: "switch", tab: tab.id })}
+				>
+					{tab.icon ? (
+						<img src={tab.icon} draggable={false} width="14" height="14" alt="" />
+					) : (
+						<PublicIcon aria-hidden />
+					)}
+					<span>{tab.title || shortUrl(url) || "New tab"}</span>
+				</button>
+				<IconAction label={`Close ${tab.title || "tab"}`} onClick={close}>
+					<CloseSmallIcon />
+				</IconAction>
+			</ContextMenu.Trigger>
+			<ContextMenu.Portal container={container}>
+				<ContextMenu.Positioner>
+					<ContextMenu.Popup>
+						<ContextMenu.Item
+							onClick={() => act({ action: "new", url: /^https?:/i.test(url) ? url : undefined })}
+						>
+							Duplicate tab
+						</ContextMenu.Item>
+						<ContextMenu.Separator />
+						<ContextMenu.Item onClick={close}>Close tab</ContextMenu.Item>
+						<ContextMenu.Item onClick={() => closeGroup(false)}>Close other tabs</ContextMenu.Item>
+						<ContextMenu.Item disabled={index === state.tabs.length - 1} onClick={() => closeGroup(true)}>
+							Close tabs to the right
+						</ContextMenu.Item>
+					</ContextMenu.Popup>
+				</ContextMenu.Positioner>
+			</ContextMenu.Portal>
+		</ContextMenu.Root>
 	);
 }
 
 type ToolbarProps = {
+	run: Run;
+	reopen?: () => void;
 	state: BrowserState;
 	/** The active page's address, none without a page. */
 	url: string | undefined;
@@ -71,6 +166,8 @@ type ToolbarProps = {
 };
 
 export function Toolbar({
+	run,
+	reopen,
 	state,
 	url,
 	act,
@@ -83,6 +180,14 @@ export function Toolbar({
 	...menu
 }: ToolbarProps) {
 	const tab = state.tabs.find((t) => t.id === state.active);
+	const [recent, setRecent] = useState<string[]>([]);
+	useEffect(() => {
+		if (!url || !/^https?:/i.test(url) || !URL.canParse(url)) return;
+		const parsed = new URL(url);
+		const clean = parsed.origin + parsed.pathname;
+		setRecent((list) => [clean, ...list.filter((x) => x !== clean)].slice(0, 20));
+	}, [url]);
+	useCommand(shortcuts.reopenTab, reopen);
 	const steps = [
 		["Back", "back", ChevronLeftIcon, useCommandKeys(shortcuts.back)],
 		["Forward", "forward", ChevronRightIcon, useCommandKeys(shortcuts.forward)],
@@ -103,7 +208,16 @@ export function Toolbar({
 					<Icon />
 				</IconAction>
 			))}
-			<Address key={state.active} url={url} act={act} onVisit={onVisit} typeNext={typeNext} />
+			<Address
+				state={state}
+				run={run}
+				recent={recent}
+				key={state.active}
+				url={url}
+				act={act}
+				onVisit={onVisit}
+				typeNext={typeNext}
+			/>
 			<IconAction
 				label={comments ? `Annotate (${comments})` : "Annotate"}
 				aria-pressed={annotating}
@@ -117,16 +231,71 @@ export function Toolbar({
 					<AddIcon />
 				</IconAction>
 			)}
-			<More url={url} onHardReload={hardReload} {...menu} />
+			<More reopen={reopen} url={url} onHardReload={hardReload} {...menu} />
 		</div>
 	);
 }
 
-function Address({ url, act, onVisit, typeNext }: Pick<ToolbarProps, "url" | "act" | "onVisit" | "typeNext">) {
+function Address({
+	state,
+	run,
+	recent,
+	url,
+	act,
+	onVisit,
+	typeNext,
+}: Pick<ToolbarProps, "state" | "run" | "url" | "act" | "onVisit" | "typeNext"> & { recent: string[] }) {
 	const input = useRef<HTMLInputElement>(null);
 	const [focused, setFocused] = useState(false);
 	const [draft, setDraft] = useState<string>();
 	const current = url === undefined || url === "about:blank" ? "" : url;
+	const [servers, setServers] = useState<LocalServer[]>([]);
+	const [selected, select] = useState("");
+	const id = useId();
+	const scan = useEffectEvent(() => run({ action: "servers" }));
+	useEffect(() => {
+		if (!focused) return;
+		let live = true;
+		const timer = setTimeout(
+			() =>
+				void scan()
+					.then((reply) => {
+						if (live) setServers(reply.servers ?? []);
+					})
+					.catch(() => {}),
+			180,
+		);
+		return () => {
+			live = false;
+			clearTimeout(timer);
+		};
+	}, [focused]);
+	const matches: { group: string; url: string; title: string; tab?: string }[] = [];
+	if (focused) {
+		const query = draft?.trim().toLowerCase() ?? "";
+		const seen = new Set<string>();
+		function add(group: string, url: string, title: string, tab?: string) {
+			if (!/^https?:/i.test(url) || !URL.canParse(url)) return;
+			const key = new URL(url).href;
+			if (seen.has(key)) return;
+			seen.add(key);
+			if (`${url} ${title}`.toLowerCase().includes(query)) matches.push({ group, url, title, tab });
+		}
+		for (const tab of state.tabs)
+			if (tab.id !== state.active) add("Open tabs", tab.failed ?? tab.url, tab.title, tab.id);
+		for (const server of servers) add("Running servers", server.url, server.title);
+		for (const item of recent) if (item !== current.split(/[?#]/)[0]) add("Recent", item, "");
+		matches.splice(10);
+	}
+	const index = matches.findIndex((m) => m.url === selected);
+	function choose(item: (typeof matches)[number]) {
+		if (item.tab) act({ action: "switch", tab: item.tab });
+		else onVisit(item.url, () => setDraft(undefined));
+		input.current?.blur();
+	}
+	useLayoutEffect(() => {
+		if (index >= 0) document.getElementById(id + index)?.scrollIntoView?.({ block: "nearest" });
+	}, [id, index]);
 	// The whole address takes the short one's place on focus: select it once it is there.
 	useLayoutEffect(() => {
 		if (focused) input.current?.select();
@@ -146,6 +315,7 @@ function Address({ url, act, onVisit, typeNext }: Pick<ToolbarProps, "url" | "ac
 			className={styles.address}
 			onSubmit={(event) => {
 				event.preventDefault();
+				if (index >= 0) return choose(matches[index]);
 				const next = (draft ?? current).trim();
 				if (!next) return;
 				onVisit(toUrl(next), () => setDraft(undefined));
@@ -155,6 +325,9 @@ function Address({ url, act, onVisit, typeNext }: Pick<ToolbarProps, "url" | "ac
 			<input
 				ref={input}
 				aria-label="Address"
+				aria-autocomplete="list"
+				aria-controls={matches.length ? id : undefined}
+				aria-activedescendant={index >= 0 ? id + index : undefined}
 				placeholder="Enter a URL"
 				autoComplete="off"
 				spellCheck={false}
@@ -169,33 +342,67 @@ function Address({ url, act, onVisit, typeNext }: Pick<ToolbarProps, "url" | "ac
 				onFocus={() => setFocused(true)}
 				onBlur={() => {
 					setFocused(false);
+					select("");
+					setServers([]);
 					if (!draft?.trim()) setDraft(undefined);
 				}}
 				onChange={(event) => {
 					// Reading or copying the address leaves Pi at work. Changing it doesn't.
 					if (draft === undefined) act({ action: "takeover" });
+					select("");
 					setDraft(event.target.value);
 				}}
 				onKeyDown={(event) => {
+					if (event.nativeEvent.isComposing) return;
+					if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+						event.preventDefault();
+						const next = event.key === "ArrowDown" ? index + 1 : index < 0 ? -1 : index - 1;
+						select(matches[(next + matches.length) % matches.length].url);
+						return;
+					}
 					if (event.key !== "Escape") return;
 					setDraft(undefined);
 					event.currentTarget.blur();
 				}}
 			/>
+			{!!matches.length && (
+				<div id={id} role="listbox" aria-label="Suggestions" className={styles.suggestions}>
+					{matches.map((item, i) => (
+						<div key={item.url} role="presentation">
+							{matches[i - 1]?.group !== item.group && <small>{item.group}</small>}
+							<button
+								type="button"
+								role="option"
+								tabIndex={-1}
+								aria-selected={i === index}
+								id={id + i}
+								title={item.url}
+								onMouseDown={(e) => e.preventDefault()}
+								onClick={() => choose(item)}
+							>
+								<span>{shortUrl(item.url)}</span>
+								{item.title && <span>{item.title}</span>}
+							</button>
+						</div>
+					))}
+				</div>
+			)}
 		</form>
 	);
 }
 
 function More({
+	reopen,
 	url,
 	onHardReload,
 	onCommentPage,
 	onFiles,
 	onDeveloperTools,
 	onFullscreen,
-}: Pick<ToolbarProps, "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen"> & {
+}: Pick<ToolbarProps, "reopen" | "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen"> & {
 	onHardReload: (() => void) | undefined;
 }) {
+	const reopenKeys = useCommandKeys(shortcuts.reopenTab);
 	const hardReloadKeys = useCommandKeys(shortcuts.hardReload);
 	const popup = usePopup();
 	const container = usePopupContainer();
@@ -215,6 +422,11 @@ function More({
 						<Menu.Item icon={<RefreshIcon />} disabled={!onHardReload} onClick={onHardReload}>
 							Hard reload {hardReloadKeys && <small className={styles.keys}>{hardReloadKeys}</small>}
 						</Menu.Item>
+						{reopen && (
+							<Menu.Item icon={<AddIcon />} onClick={reopen}>
+								Reopen closed tab <small className={styles.keys}>{reopenKeys}</small>
+							</Menu.Item>
+						)}
 						<Menu.Item
 							icon={<OpenInNewIcon />}
 							disabled={!external}

@@ -59,6 +59,7 @@ export const Command = union([
 	obj({ action: lit("reload"), ...parameters.reload }),
 	obj({ action: lit("new"), ...parameters.new }),
 	obj({ action: lit("navigate"), ...parameters.navigate }),
+	obj({ action: lit("moveTab"), ...tab, target: tab.tab }),
 	obj({ action: lit("switch"), ...parameters.switch }),
 	obj({ action: lit("close"), ...parameters.close }),
 	obj({ action: lit("resize"), ...parameters.resize }),
@@ -78,7 +79,7 @@ export type Command = Static<typeof Command>;
 export type BrowserState = {
 	scroll?: Point;
 	/** `failed` is the address of a page that could not be loaded. */
-	tabs: { id: string; title: string; url: string; failed?: string }[];
+	tabs: { id: string; title: string; url: string; failed?: string; icon?: string }[];
 	active: string;
 	fitPane: boolean;
 	viewport: Viewport;

@@ -18,6 +18,8 @@ export function useBrowser(run: Run) {
 	// Piggyback the latest measurement on the next poll. Layout isn't a user action:
 	// it must neither take over from the agent nor extend the idle timeout.
 	const pendingSize = useRef<Viewport | undefined>(undefined);
+	const busyUntil = useRef(0);
+	const wake = useRef<() => void>(() => {});
 	const poll = useEffectEvent((since?: number) => {
 		const size = pendingSize.current;
 		pendingSize.current = undefined;
@@ -29,6 +31,7 @@ export function useBrowser(run: Run) {
 		let previous: BrowserState | undefined;
 		// Only one frame in flight. A hidden tab should neither stream nor keep the browser alive.
 		async function tick() {
+			wake.current = () => {};
 			const start = performance.now();
 			let interval = 250;
 			if (!document.hidden && pane.current?.checkVisibility?.() !== false) {
@@ -40,7 +43,8 @@ export function useBrowser(run: Run) {
 					let next = reply.state;
 					human.current = next?.control === "human";
 					if (next?.active) {
-						interval = 1000 / 15;
+						if (next.frame || next.active !== previous?.active) busyUntil.current = start + 1200;
+						interval = start < busyUntil.current || next.control === "agent" ? 1000 / 15 : 250;
 						if (
 							next.frame === undefined &&
 							next.active === previous?.active &&
@@ -58,11 +62,17 @@ export function useBrowser(run: Run) {
 					setConnectionError(String(reason));
 				}
 			}
+			wake.current = () => {
+				clearTimeout(timer);
+				void tick();
+			};
+			if (interval === 250 && performance.now() < busyUntil.current) interval = 1000 / 15;
 			timer = setTimeout(tick, Math.max(0, interval - (performance.now() - start)));
 		}
 		void tick();
 		return () => {
 			closed = true;
+			wake.current = () => {};
 			clearTimeout(timer);
 		};
 	}, []);
@@ -83,6 +93,8 @@ export function useBrowser(run: Run) {
 	const queue = useRef(Promise.resolve());
 	const move = useRef<{ command: Command }>(undefined);
 	const act: Act = (command, done) => {
+		if (busyUntil.current <= performance.now()) wake.current();
+		busyUntil.current = performance.now() + 1200;
 		// Coalesce consecutive moves behind a slow round trip, never across a click or key.
 		const moving = command.action === "mouse" && command.event === "move";
 		if (moving && move.current) {

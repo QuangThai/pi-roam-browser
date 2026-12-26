@@ -15,6 +15,7 @@ export const messages = browserPlugin.messages({
 		back: "Back in the browser",
 		forward: "Forward in the browser",
 		newTab: "New browser tab",
+		reopenTab: "Reopen the last closed browser tab",
 		closeTab: "Close the browser tab",
 	},
 });

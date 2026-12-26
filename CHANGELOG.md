@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Drag tabs to reorder, middle-click to close, and use the tab menu to duplicate or close groups. Alt+Shift+T reopens a closed URL.
+- The address bar suggests open tabs, dev servers and recent addresses. The pane shows available page icons.
+- A still page polls at 4 Hz after 1.2 seconds, returning to 15 Hz on activity. Page titles refresh independently of the frame rate.
+
 - Ctrl+click (Cmd+click on Mac) a localhost URL in Terminals to open it in a new Browser tab.
 - This fork is `quangthai.browser`, so its tools, settings and browser profiles are separate from the original's.
 - The pane has one toolbar and a status line. Tabs take a row only when there are two or more.

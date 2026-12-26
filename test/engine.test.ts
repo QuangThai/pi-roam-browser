@@ -27,6 +27,13 @@ async function fixture(t: TestContext, idle?: number) {
 	const engine = start();
 	const server = createServer((req, res) => {
 		requests.push(req.url);
+		if (req.url === "/icon") {
+			res.writeHead(200, { "content-type": "text/html" });
+			res.end(
+				`<!doctype html><title>Icon</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='16' height='16' fill='red'/%3E%3C/svg%3E">`,
+			);
+			return;
+		}
 		if (req.url === "/cached.js") {
 			res.writeHead(200, { "content-type": "text/javascript", "cache-control": "max-age=3600" });
 			res.end("window.cached = true");
@@ -111,8 +118,17 @@ test("Chromium renders revisioned JPEG frames, accepts input and captures matchi
 	assert.equal(await evaluate("document.querySelector('#text').value"), "ab!c");
 	await run({ action: "resize", width: 375, height: 720 });
 	assert.deepEqual(await evaluate("Promise.resolve([innerWidth,innerHeight])"), [375, 720]);
+	// Wait for the resized screencast surface before dispatching wheel input.
+	const resized = await until(state, (s) => !!s.frame && s.revision > initial.revision);
 	await run({ action: "scroll", dx: 0, dy: 200 });
-	await until(state, (s) => s.revision > initial.revision && s.scroll?.y === 200);
+	await until(state, (s) => s.revision > resized.revision && s.scroll?.y === 200);
+	// The compositor can report the offset before the page sees it.
+	assert.equal(
+		await evaluate(
+			"new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(scrollY))))",
+		),
+		200,
+	);
 	await evaluate("scrollTo(0,0)");
 	await until(state, (s) => s.scroll?.y === 0);
 	assert.match((await run({ action: "screenshot" })).screenshot!, /^\/9j\//);
@@ -314,4 +330,21 @@ test("pane polling does not keep an idle profile alive or release takeover", asy
 	await human({ action: "resume" });
 	await run({ action: "new" });
 	assert.equal((await state()).tabs.length, 2);
+});
+
+test("moving a tab keeps the active page and only accepts this conversation's tabs", async (t) => {
+	const { state, run, human, url } = await fixture(t);
+	await run({ action: "navigate", url: `${url}icon` });
+	const first = (await until(state, (s) => !!s.tabs[0]?.icon?.startsWith("data:image/png;base64,"))).active;
+	await run({ action: "new", url: `${url}second` });
+	const second = (await state()).active;
+	await assert.rejects(run({ action: "moveTab", tab: first, target: second }), /owner/);
+	await human({ action: "moveTab", tab: first, target: second });
+	const moved = await state();
+	assert.equal(moved.active, second);
+	assert.deepEqual(
+		moved.tabs.map((t) => t.id),
+		[second, first],
+	);
+	await assert.rejects(human({ action: "moveTab", tab: first, target: "missing" }), /not found/);
 });
