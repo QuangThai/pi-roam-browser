@@ -12,6 +12,7 @@ import {
 import { usePopupContainer } from "./controls.tsx";
 import styles from "./pane.module.css";
 import type { Command, Point, Region, Viewport } from "./protocol.ts";
+import { useShortcutMatch } from "./shortcuts.ts";
 
 type ScreenProps = {
 	frame: string;
@@ -116,6 +117,7 @@ export function Screen({
 			if (pendingSize) pendingSize.current = undefined;
 		};
 	}, [pendingSize, zoom]);
+	const isShortcut = useShortcutMatch();
 	const popup = usePopup();
 	const container = usePopupContainer();
 	const clicked = useRef<Point>({ x: 0, y: 0 });
@@ -188,7 +190,8 @@ export function Screen({
 									});
 								}}
 								onKeyDown={(e) => {
-									if (mode) return;
+									// The pane's own keys go on to Pi, which runs them. Every other key is the page's.
+									if (mode || isShortcut(e.nativeEvent)) return;
 									if (e.key === "Escape") e.currentTarget.blur();
 									const command = keyCommand(e);
 									if (command) {

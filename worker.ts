@@ -34,7 +34,7 @@ const descriptions: Record<Tool, string> = {
 	close: "Close a tab by its id from tabs.",
 	back: "Go back in the active tab.",
 	forward: "Go forward in the active tab.",
-	reload: "Reload the active tab.",
+	reload: "Reload the active tab. With hard, fetch everything again instead of using the cache.",
 	tabs: "List this conversation's tabs (id, title, url), active tab id and viewport.",
 	read: "Read the active page's accessibility tree.",
 	screenshot: "Capture the viewport. Pass the result to image() to see the screenshot.",

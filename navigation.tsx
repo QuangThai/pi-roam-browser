@@ -12,17 +12,21 @@ import {
 	OpenInNewIcon,
 	RefreshIcon,
 	UploadFileIcon,
+	useCommand,
+	useCommandKeys,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { externalUrl, shortUrl, toUrl } from "./address.ts";
 import { IconAction, usePopupContainer } from "./controls.tsx";
 import styles from "./pane.module.css";
 import type { BrowserState } from "./protocol.ts";
+import { shortcuts } from "./shortcuts.ts";
 import type { Act } from "./use-browser.ts";
 
 /** Pi's own row of tabs already names the pane, so the pages' tabs only take a row when there is a choice. */
-export function Tabs({ state, act }: { state: BrowserState; act: Act }) {
+export function Tabs({ state, act, onNewTab }: Pick<ToolbarProps, "state" | "act" | "onNewTab">) {
+	const keys = useCommandKeys(shortcuts.newTab);
 	if (state.tabs.length < 2) return null;
 	return (
 		<div className={styles.tabs}>
@@ -41,7 +45,7 @@ export function Tabs({ state, act }: { state: BrowserState; act: Act }) {
 					</IconAction>
 				</div>
 			))}
-			<IconAction label="New tab" onClick={() => act({ action: "new" })}>
+			<IconAction label="New tab" keys={keys} onClick={onNewTab}>
 				<AddIcon />
 			</IconAction>
 		</div>
@@ -54,6 +58,9 @@ type ToolbarProps = {
 	url: string | undefined;
 	act: Act;
 	onVisit: (url: string, done: () => void) => void;
+	onNewTab: () => void;
+	/** Whether the next tab to show starts in its address. */
+	typeNext: RefObject<boolean>;
 	annotating: boolean;
 	comments: number;
 	onAnnotate: () => void;
@@ -63,21 +70,40 @@ type ToolbarProps = {
 	onFullscreen: (() => void) | undefined;
 };
 
-export function Toolbar({ state, url, act, onVisit, annotating, comments, onAnnotate, ...menu }: ToolbarProps) {
+export function Toolbar({
+	state,
+	url,
+	act,
+	onVisit,
+	onNewTab,
+	typeNext,
+	annotating,
+	comments,
+	onAnnotate,
+	...menu
+}: ToolbarProps) {
 	const tab = state.tabs.find((t) => t.id === state.active);
 	const steps = [
-		["Back", "back", ChevronLeftIcon],
-		["Forward", "forward", ChevronRightIcon],
-		["Reload", "reload", RefreshIcon],
+		["Back", "back", ChevronLeftIcon, useCommandKeys(shortcuts.back)],
+		["Forward", "forward", ChevronRightIcon, useCommandKeys(shortcuts.forward)],
+		["Reload", "reload", RefreshIcon, useCommandKeys(shortcuts.reload)],
 	] as const;
+	const newTabKeys = useCommandKeys(shortcuts.newTab);
+	const hardReload = tab && (() => act({ action: "reload", hard: true }));
+	useCommand(shortcuts.back, tab && (() => act({ action: "back" })));
+	useCommand(shortcuts.forward, tab && (() => act({ action: "forward" })));
+	useCommand(shortcuts.reload, tab && (() => act({ action: "reload" })));
+	useCommand(shortcuts.hardReload, hardReload);
+	useCommand(shortcuts.newTab, onNewTab);
+	useCommand(shortcuts.closeTab, tab && (() => act({ action: "close", tab: tab.id })));
 	return (
 		<div className={styles.toolbar}>
-			{steps.map(([label, action, Icon]) => (
-				<IconAction key={action} label={label} disabled={!tab} onClick={() => act({ action })}>
+			{steps.map(([label, action, Icon, keys]) => (
+				<IconAction key={action} label={label} keys={keys} disabled={!tab} onClick={() => act({ action })}>
 					<Icon />
 				</IconAction>
 			))}
-			<Address key={state.active} url={url} act={act} onVisit={onVisit} />
+			<Address key={state.active} url={url} act={act} onVisit={onVisit} typeNext={typeNext} />
 			<IconAction
 				label={comments ? `Annotate (${comments})` : "Annotate"}
 				aria-pressed={annotating}
@@ -87,16 +113,16 @@ export function Toolbar({ state, url, act, onVisit, annotating, comments, onAnno
 				<DrawIcon />
 			</IconAction>
 			{state.tabs.length < 2 && (
-				<IconAction label="New tab" onClick={() => act({ action: "new" })}>
+				<IconAction label="New tab" keys={newTabKeys} onClick={onNewTab}>
 					<AddIcon />
 				</IconAction>
 			)}
-			<More url={url} {...menu} />
+			<More url={url} onHardReload={hardReload} {...menu} />
 		</div>
 	);
 }
 
-function Address({ url, act, onVisit }: Pick<ToolbarProps, "url" | "act" | "onVisit">) {
+function Address({ url, act, onVisit, typeNext }: Pick<ToolbarProps, "url" | "act" | "onVisit" | "typeNext">) {
 	const input = useRef<HTMLInputElement>(null);
 	const [focused, setFocused] = useState(false);
 	const [draft, setDraft] = useState<string>();
@@ -105,6 +131,16 @@ function Address({ url, act, onVisit }: Pick<ToolbarProps, "url" | "act" | "onVi
 	useLayoutEffect(() => {
 		if (focused) input.current?.select();
 	}, [focused]);
+	function type() {
+		input.current?.focus();
+		input.current?.select();
+	}
+	useCommand(shortcuts.address, type);
+	useLayoutEffect(() => {
+		if (!typeNext.current) return;
+		typeNext.current = false;
+		input.current?.focus();
+	}, [typeNext]);
 	return (
 		<form
 			className={styles.address}
@@ -152,11 +188,15 @@ function Address({ url, act, onVisit }: Pick<ToolbarProps, "url" | "act" | "onVi
 
 function More({
 	url,
+	onHardReload,
 	onCommentPage,
 	onFiles,
 	onDeveloperTools,
 	onFullscreen,
-}: Pick<ToolbarProps, "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen">) {
+}: Pick<ToolbarProps, "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen"> & {
+	onHardReload: (() => void) | undefined;
+}) {
+	const hardReloadKeys = useCommandKeys(shortcuts.hardReload);
 	const popup = usePopup();
 	const container = usePopupContainer();
 	const external = externalUrl(url, location.hostname);
@@ -172,6 +212,14 @@ function More({
 			<Menu.Portal container={container}>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
+						<Menu.Item
+							icon={<RefreshIcon />}
+							endAdornment={hardReloadKeys}
+							disabled={!onHardReload}
+							onClick={onHardReload}
+						>
+							Hard reload
+						</Menu.Item>
 						<Menu.Item
 							icon={<OpenInNewIcon />}
 							disabled={!external}

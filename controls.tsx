@@ -8,15 +8,17 @@ export function usePopupContainer() {
 	return useContext(PopupContainer) ?? undefined;
 }
 
-/** An icon button whose name shows on hover and keyboard focus. */
-export function IconAction({ label, ...props }: { label: string } & Omit<IconButtonProps, "aria-label">) {
+type IconActionProps = { label: string; keys?: string | null } & Omit<IconButtonProps, "aria-label">;
+
+/** An icon button whose name, and keys if it has any, show on hover and keyboard focus. */
+export function IconAction({ label, keys, ...props }: IconActionProps) {
 	const container = usePopupContainer();
 	return (
 		<Tooltip.Root>
 			<Tooltip.Trigger render={<IconButton {...props} aria-label={label} />} />
 			<Tooltip.Portal container={container}>
 				<Tooltip.Positioner>
-					<Tooltip.Popup>{label}</Tooltip.Popup>
+					<Tooltip.Popup>{keys ? `${label} (${keys})` : label}</Tooltip.Popup>
 				</Tooltip.Positioner>
 			</Tooltip.Portal>
 		</Tooltip.Root>

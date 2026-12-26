@@ -1,6 +1,14 @@
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { AutoAwesomeIcon, BuildIcon, CloseIcon, CodeIcon, DrawIcon, SearchIcon } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef, useState } from "react";
+import {
+	AutoAwesomeIcon,
+	BuildIcon,
+	CloseIcon,
+	CodeIcon,
+	CommandScope,
+	DrawIcon,
+	SearchIcon,
+} from "@earendil-works/pi-roam/v1/web";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readableError } from "./address.ts";
 import { Comments, type Note, Pin } from "./comments.tsx";
 import { IconAction, PopupContainer } from "./controls.tsx";
@@ -43,6 +51,8 @@ export function BrowserPane({ run, send }: BrowserProps) {
 	const [scale, setScale] = useState(1);
 	const { fullscreen, toggleFullscreen } = useFullscreen(pane);
 	const control = useControl(state);
+	useKeptFocus(pane);
+	const typeNext = useRef(false);
 	const serial = useRef(0);
 	const annotating = tool === "annotate";
 	const dev = tool === undefined || tool === "annotate" || tool === "files" ? undefined : tool;
@@ -122,165 +132,203 @@ export function BrowserPane({ run, send }: BrowserProps) {
 		setVisited({ tab: active, url });
 		act({ action: tab ? "navigate" : "new", url }, done);
 	}
+	function newTab() {
+		typeNext.current = true;
+		act({ action: "new" });
+	}
 	const start = <Start open={visit} run={run} />;
 	// Chromium's own error page has an address of its own: show the one that failed, if it was opened here.
 	const failed = tab?.url.startsWith("chrome-error:");
 	const url = failed ? (visited?.tab === active ? visited.url : "") : tab?.url;
 	return (
 		<PopupContainer value={fullscreen ? pane.current : null}>
-			<div className={styles.pane} ref={pane} data-browser-pane="" data-fullscreen={fullscreen || undefined}>
-				{!state ? (
-					<Setup
-						error={connectionError}
-						installation={installation}
-						installing={installing}
-						install={install}
-						failure={error}
-					/>
-				) : (
-					<>
-						<Tabs state={state} act={act} />
-						<Toolbar
-							state={state}
-							url={url}
-							act={act}
-							onVisit={visit}
-							annotating={annotating}
-							comments={notes.length}
-							onAnnotate={() => open(annotating ? undefined : "annotate")}
-							onCommentPage={() => {
-								open("annotate");
-								interact({ action: "annotate", x: 0, y: 0, ...state.viewport });
-							}}
-							onFiles={() => open("files")}
-							onDeveloperTools={() => open("console")}
-							onFullscreen={document.fullscreenEnabled ? toggleFullscreen : undefined}
+			<CommandScope>
+				<div
+					className={styles.pane}
+					ref={pane}
+					tabIndex={-1}
+					data-browser-pane=""
+					data-fullscreen={fullscreen || undefined}
+				>
+					{!state ? (
+						<Setup
+							error={connectionError}
+							installation={installation}
+							installing={installing}
+							install={install}
+							failure={error}
 						/>
-						{error && (
-							<div className={styles.error} role="alert">
-								<span title={error}>{readableError(error)}</span>
-								<IconButton aria-label="Dismiss" onClick={() => setError("")}>
-									<CloseIcon />
-								</IconButton>
-							</div>
-						)}
-						<div className={styles.view} data-browser-view="" data-control={control}>
-							{loading && <div className={styles.loading} role="progressbar" aria-label="Loading page" />}
-							{state.frame && state.active ? (
-								<Screen
-									key={state.active}
-									human={state.control === "human"}
-									frame={state.frame}
-									viewport={state.viewport}
-									pendingSize={state.fitPane && !annotating ? pendingSize : undefined}
-									zoom={state.fitPane ? zoom : 1}
-									onScale={setScale}
-									mode={annotating ? "annotate" : tool === "elements" ? "inspect" : undefined}
-									action={interact}
-									menu={[
-										{ label: "Ask Pi about this…", icon: <AutoAwesomeIcon />, pick: (at) => ask(at) },
-										{ label: "Fix this…", icon: <BuildIcon />, pick: (at) => ask(at, "Fix this: ") },
-										{
-											label: "Add a comment",
-											icon: <DrawIcon />,
-											pick: (at) => {
-												open("annotate");
-												interact({ action: "annotate", ...at });
-											},
-										},
-										{
-											label: "Inspect",
-											icon: <SearchIcon />,
-											pick: (at) => {
-												open("elements");
-												interact({ action: "inspect", ...at });
-											},
-										},
-									]}
-									blank={tab?.url === "about:blank" && control !== "agent" && !annotating ? start : undefined}
-								>
-									{annotating &&
-										pins.map((note, i) => (
-											<Pin
-												key={note.id}
-												note={note}
-												state={state}
-												selected={note.id === draft?.id}
-												index={i + 1}
-												edit={() => {
-													if (!sending && !draft) setDraft(note);
-												}}
-											/>
-										))}
-								</Screen>
-							) : state.active ? (
-								<p className={styles.waiting}>Waiting for page…</p>
-							) : (
-								start
-							)}
-						</div>
-						{tool === "files" && <Files act={act} onClose={() => open()} />}
-						{dev && tab && (
-							<DevTools
-								tool={dev}
-								tab={tab.id}
-								url={tab.url}
-								run={run}
-								element={element?.tab === tab.id ? element.text : undefined}
-								onTool={open}
-								onSend={(text) => deliver([], text)}
-							/>
-						)}
-						{annotating && (
-							<Comments
-								notes={notes}
-								draft={draft}
-								message={message}
-								sending={sending}
-								onMessage={setMessage}
-								onEdit={(note) => (note ? setDraft(note) : closeDraft())}
-								onSave={(saved) => {
-									if (saved.ask) return void sendDraft(saved);
-									setNotes(pins.map((n) => (n.id === saved.id ? saved : n)));
-									setDraft(undefined);
+					) : (
+						<>
+							<Tabs state={state} act={act} onNewTab={newTab} />
+							<Toolbar
+								state={state}
+								url={url}
+								act={act}
+								onVisit={visit}
+								onNewTab={newTab}
+								typeNext={typeNext}
+								annotating={annotating}
+								comments={notes.length}
+								onAnnotate={() => open(annotating ? undefined : "annotate")}
+								onCommentPage={() => {
+									open("annotate");
+									interact({ action: "annotate", x: 0, y: 0, ...state.viewport });
 								}}
-								onDelete={(note) => setNotes(notes.filter((item) => item !== note))}
-								onSend={() => void submit()}
+								onFiles={() => open("files")}
+								onDeveloperTools={() => open("console")}
+								onFullscreen={document.fullscreenEnabled ? toggleFullscreen : undefined}
 							/>
-						)}
-						<div className={styles.status} data-browser-status="" data-control={control}>
-							<output title={control === "human" ? "Pi's browser tools are paused" : undefined}>
-								{words[control]}
-							</output>
-							{control === "human" ? (
-								<Button
-									density="compact"
-									hierarchy="primary"
-									onClick={() => act({ action: "resume" }, () => open())}
-								>
-									Resume
-								</Button>
-							) : (
-								<button type="button" className={styles.quiet} onClick={() => act({ action: "takeover" })}>
-									Take over
-								</button>
+							{error && (
+								<div className={styles.error} role="alert">
+									<span title={error}>{readableError(error)}</span>
+									<IconButton aria-label="Dismiss" onClick={() => setError("")}>
+										<CloseIcon />
+									</IconButton>
+								</div>
 							)}
-							<span className={styles.space} />
-							<Viewport state={state} act={act} scale={scale} zoom={zoom} onZoom={setZoom} />
-							<IconAction
-								label="Developer tools"
-								aria-pressed={!!dev}
-								disabled={!tab}
-								onClick={() => open(dev ? undefined : "console")}
-							>
-								<CodeIcon />
-							</IconAction>
-						</div>
-					</>
-				)}
-			</div>
+							<div className={styles.view} data-browser-view="" data-control={control}>
+								{loading && <div className={styles.loading} role="progressbar" aria-label="Loading page" />}
+								{state.frame && state.active ? (
+									<Screen
+										key={state.active}
+										human={state.control === "human"}
+										frame={state.frame}
+										viewport={state.viewport}
+										pendingSize={state.fitPane && !annotating ? pendingSize : undefined}
+										zoom={state.fitPane ? zoom : 1}
+										onScale={setScale}
+										mode={annotating ? "annotate" : tool === "elements" ? "inspect" : undefined}
+										action={interact}
+										menu={[
+											{ label: "Ask Pi about this…", icon: <AutoAwesomeIcon />, pick: (at) => ask(at) },
+											{ label: "Fix this…", icon: <BuildIcon />, pick: (at) => ask(at, "Fix this: ") },
+											{
+												label: "Add a comment",
+												icon: <DrawIcon />,
+												pick: (at) => {
+													open("annotate");
+													interact({ action: "annotate", ...at });
+												},
+											},
+											{
+												label: "Inspect",
+												icon: <SearchIcon />,
+												pick: (at) => {
+													open("elements");
+													interact({ action: "inspect", ...at });
+												},
+											},
+										]}
+										blank={
+											tab?.url === "about:blank" && control !== "agent" && !annotating ? start : undefined
+										}
+									>
+										{annotating &&
+											pins.map((note, i) => (
+												<Pin
+													key={note.id}
+													note={note}
+													state={state}
+													selected={note.id === draft?.id}
+													index={i + 1}
+													edit={() => {
+														if (!sending && !draft) setDraft(note);
+													}}
+												/>
+											))}
+									</Screen>
+								) : state.active ? (
+									<p className={styles.waiting}>Waiting for page…</p>
+								) : (
+									start
+								)}
+							</div>
+							{tool === "files" && <Files act={act} onClose={() => open()} />}
+							{dev && tab && (
+								<DevTools
+									tool={dev}
+									tab={tab.id}
+									url={tab.url}
+									run={run}
+									element={element?.tab === tab.id ? element.text : undefined}
+									onTool={open}
+									onSend={(text) => deliver([], text)}
+								/>
+							)}
+							{annotating && (
+								<Comments
+									notes={notes}
+									draft={draft}
+									message={message}
+									sending={sending}
+									onMessage={setMessage}
+									onEdit={(note) => (note ? setDraft(note) : closeDraft())}
+									onSave={(saved) => {
+										if (saved.ask) return void sendDraft(saved);
+										setNotes(pins.map((n) => (n.id === saved.id ? saved : n)));
+										setDraft(undefined);
+									}}
+									onDelete={(note) => setNotes(notes.filter((item) => item !== note))}
+									onSend={() => void submit()}
+								/>
+							)}
+							<div className={styles.status} data-browser-status="" data-control={control}>
+								<output title={control === "human" ? "Pi's browser tools are paused" : undefined}>
+									{words[control]}
+								</output>
+								{control === "human" ? (
+									<Button
+										density="compact"
+										hierarchy="primary"
+										onClick={() => act({ action: "resume" }, () => open())}
+									>
+										Resume
+									</Button>
+								) : (
+									<button type="button" className={styles.quiet} onClick={() => act({ action: "takeover" })}>
+										Take over
+									</button>
+								)}
+								<span className={styles.space} />
+								<Viewport state={state} act={act} scale={scale} zoom={zoom} onZoom={setZoom} />
+								<IconAction
+									label="Developer tools"
+									aria-pressed={!!dev}
+									disabled={!tab}
+									onClick={() => open(dev ? undefined : "console")}
+								>
+									<CodeIcon />
+								</IconAction>
+							</div>
+						</>
+					)}
+				</div>
+			</CommandScope>
 		</PopupContainer>
 	);
+}
+
+/**
+ * Keeps the focus in the pane when the part that had it goes, as the page does when its tab closes. The next key would
+ * otherwise be Pi's, and Ctrl+R would reload Pi instead of the page.
+ */
+function useKeptFocus(pane: RefObject<HTMLDivElement | null>) {
+	const inside = useRef(false);
+	useEffect(() => {
+		function used({ target }: Event) {
+			inside.current = target instanceof Node && !!pane.current?.contains(target);
+		}
+		document.addEventListener("focusin", used, true);
+		document.addEventListener("pointerdown", used, true);
+		return () => {
+			document.removeEventListener("focusin", used, true);
+			document.removeEventListener("pointerdown", used, true);
+		};
+	}, [pane]);
+	useLayoutEffect(() => {
+		if (inside.current && document.activeElement === document.body) pane.current?.focus({ preventScroll: true });
+	});
 }
 
 type SetupProps = {

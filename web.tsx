@@ -3,6 +3,7 @@ import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, type SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CheckRow,
+	command,
 	ErrorLine,
 	PublicIcon,
 	plugin,
@@ -26,6 +27,7 @@ import { messages } from "./messages.ts";
 import { BrowserPane } from "./pane.tsx";
 import { browserPlugin } from "./plugin.ts";
 import type { Annotation, Command, Reply } from "./protocol.ts";
+import { shortcuts } from "./shortcuts.ts";
 
 const token = plugin(browserPlugin.name).sidePart<ConversationKey | undefined>("pane");
 const labels = Object.fromEntries(
@@ -34,6 +36,7 @@ const labels = Object.fromEntries(
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	for (const shortcut of Object.values(shortcuts)) command(self, shortcut);
 	self.contribute(SessionParts, [
 		sidePart({
 			token,

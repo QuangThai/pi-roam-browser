@@ -30,12 +30,14 @@ async function waitForFit(page: Page) {
 
 it("opens an agent-controlled browser beside chat, suspends control and stages page feedback", async (t) => {
 	let probes = 0;
+	let loads = 0;
 	const site = createServer((request, response) => {
 		if (request.url === "/probe") {
 			probes++;
 			response.end("ok");
 			return;
 		}
+		if (request.url === "/review") loads++;
 		response.setHeader("Content-Type", "text/html");
 		response.end(
 			`<!doctype html><title>Fixture</title><a id="hero" style="position:fixed;inset:0;background:#0ae" href="/review">Review this</a>`,
@@ -128,6 +130,18 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await page.keyboard.press("Enter");
 		await transcript.getByText("Question answered", { exact: true }).waitFor();
 		assert.equal(probes, 2);
+		// The keys reload the page in the pane, never Pi around it.
+		await page.evaluate(() => document.body.setAttribute("data-kept", ""));
+		await screen.focus();
+		for (const keys of ["Control+r", "Control+Shift+R"]) {
+			const before = loads;
+			await page.keyboard.press(keys);
+			for (let i = 0; i < 100 && loads === before; i++) await page.waitForTimeout(100);
+			assert.equal(loads, before + 1, keys);
+		}
+		await page.keyboard.press("Control+l");
+		await page.locator('input[aria-label="Address"]:focus').waitFor();
+		assert.equal(await page.locator("body[data-kept]").count(), 1);
 		await responsive.click();
 		await page.getByRole("button", { name: "Fit pane" }).click();
 		await responsive.click();

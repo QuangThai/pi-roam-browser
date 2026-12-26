@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { command } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { BrowserPane } from "../pane.tsx";
 import type { Annotation, BrowserState, Command, Reply } from "../protocol.ts";
+import { shortcuts } from "../shortcuts.ts";
+
+const facet = defineFacet((_host, self) => {
+	for (const shortcut of Object.values(shortcuts)) command(self, shortcut);
+});
 
 let page: PageStandIns;
 beforeEach(async () => {
-	page = await pageStandIns({}, context);
+	page = await pageStandIns({ facets: [{ name: "quangthai.browser", facet }] }, context);
 });
 afterEach(async () => {
 	await page.close(context);
@@ -330,4 +336,61 @@ it("lists the local servers when no page is open, without taking over", async ()
 	assert.deepEqual(opened, []);
 	await page.user.click(server);
 	await waitFor(() => assert.deepEqual(opened.at(-1), { action: "new", url: "http://localhost:5173/" }));
+});
+
+it("runs the pane's keys from the page, and passes every other key on to it", async () => {
+	const { commands, surface } = await render();
+	await click("Take over");
+	await page.screen.findByText("You have control");
+	surface.focus();
+	await page.user.keyboard("{Control>}r{/Control}{Control>}{Shift>}R{/Shift}{/Control}{Alt>}{ArrowLeft}{/Alt}");
+	await page.user.keyboard("{Control>}k{/Control}");
+	await waitFor(() =>
+		assert.deepEqual(commands, [
+			{ action: "takeover" },
+			{ action: "reload" },
+			{ action: "reload", hard: true },
+			{ action: "back" },
+			{ action: "key", key: "Control+k" },
+		]),
+	);
+	await page.user.keyboard("{Control>}l{/Control}");
+	const address = page.screen.getByLabelText<HTMLInputElement>("Address");
+	assert.ok(document.activeElement === address);
+	assert.equal(address.value, url);
+	assert.equal(commands.length, 5);
+});
+
+it("leaves the keys to Pi outside the pane", async () => {
+	const { commands } = await render();
+	(document.activeElement as HTMLElement).blur();
+	await page.user.keyboard("{Control>}r{/Control}{Control>}l{/Control}");
+	assert.deepEqual(commands, []);
+	assert.ok(document.activeElement === document.body);
+});
+
+it("keeps the focus in the pane as tabs come and go, starting a new one in its address", async () => {
+	const { commands, state, surface } = await render();
+	surface.focus();
+	await page.user.keyboard("{Alt>}t{/Alt}");
+	state.tabs = [...state.tabs, { id: "2", title: "", url: "about:blank" }];
+	state.active = "2";
+	state.revision++;
+	await waitFor(() => assert.ok(document.activeElement === page.screen.getByLabelText("Address")));
+	(await page.screen.findByRole("application")).focus();
+	await page.user.keyboard("{Alt>}w{/Alt}");
+	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "close", tab: "2" }));
+	state.tabs = state.tabs.slice(0, 1);
+	state.active = "1";
+	state.revision++;
+	await waitFor(() => assert.ok(document.activeElement?.hasAttribute("data-browser-pane")));
+});
+
+it("offers a hard reload with its keys in the menu", async () => {
+	const { commands } = await render();
+	await click("More browser actions");
+	const item = await page.screen.findByRole("menuitem", { name: /Hard reload/ });
+	assert.match(item.textContent ?? "", /Ctrl\+Shift\+R/);
+	await page.user.click(item);
+	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "reload", hard: true }));
 });

@@ -26,6 +26,9 @@
 	overflow: hidden auto;
 	overscroll-behavior: contain;
 }
+.pane:focus {
+	outline: none;
+}
 .pane[data-fullscreen] {
 	padding: 8px;
 	background: var(--semantic-color-background-canvas);

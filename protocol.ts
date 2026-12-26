@@ -1,4 +1,4 @@
-import { int, lit, num, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { bool, int, lit, num, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
 
 export type Scope = { project: string; conversation: string; folder: string; agent: boolean };
 export type Point = { x: number; y: number };
@@ -33,7 +33,7 @@ export const parameters = {
 	close: tab,
 	back: {},
 	forward: {},
-	reload: {},
+	reload: { hard: opt(bool()) },
 	tabs: {},
 	screenshot: {},
 	read: {},
@@ -55,7 +55,8 @@ export const Command = union([
 	obj({ action: lit("state"), since: opt(int()), pane: opt(obj(parameters.resize)) }),
 	obj({ action: oneOf("install", "servers", "takeover", "resume", "fit") }),
 	obj({ action: lit("annotate"), ...position, width: opt(num()), height: opt(num()) }),
-	obj({ action: oneOf("back", "forward", "reload", "tabs", "screenshot", "read") }),
+	obj({ action: oneOf("back", "forward", "tabs", "screenshot", "read") }),
+	obj({ action: lit("reload"), ...parameters.reload }),
 	obj({ action: lit("new"), ...parameters.new }),
 	obj({ action: lit("navigate"), ...parameters.navigate }),
 	obj({ action: lit("switch"), ...parameters.switch }),

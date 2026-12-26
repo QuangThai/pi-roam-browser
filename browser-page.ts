@@ -111,6 +111,21 @@ function selectedRegion(point: Point & Partial<Region>, element?: Region): Regio
 	return element;
 }
 
+/** Reloads past the cache and service workers, which Playwright's own reload has no option for. */
+async function hardReload(page: Page, signal?: AbortSignal) {
+	const session = await page.context().newCDPSession(page);
+	try {
+		signal?.throwIfAborted();
+		await Promise.all([
+			// Unlike waiting for the event alone, this rejects as an ordinary reload does when the page can't be fetched.
+			page.waitForNavigation({ waitUntil: "domcontentloaded", signal }),
+			session.send("Page.reload", { ignoreCache: true }),
+		]);
+	} finally {
+		await session.detach().catch(() => {});
+	}
+}
+
 export async function pageAction(page: Page, command: Command, folder: string, signal?: AbortSignal): Promise<Reply> {
 	const navigation = { waitUntil: "domcontentloaded", signal } as const;
 	switch (command.action) {
@@ -130,7 +145,7 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 			await page.goForward(navigation);
 			break;
 		case "reload":
-			await page.reload(navigation);
+			await (command.hard ? hardReload(page, signal) : page.reload(navigation));
 			break;
 		case "click":
 			await page.locator(command.selector).click({ signal });

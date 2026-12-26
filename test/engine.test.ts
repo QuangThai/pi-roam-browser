@@ -10,11 +10,23 @@ import { BrowserEngine } from "../engine.ts";
 import type { BrowserState, Command, Scope } from "../protocol.ts";
 
 async function fixture(t: TestContext, idle?: number) {
+	const requests: (string | undefined)[] = [];
 	const root = await mkdtemp(join(tmpdir(), "pi-roam-browser-"));
 	const folder = join(root, "project");
 	await mkdir(folder);
 	const engine = new BrowserEngine(join(root, "profiles"), chromium, idle);
 	const server = createServer((req, res) => {
+		requests.push(req.url);
+		if (req.url === "/cached.js") {
+			res.writeHead(200, { "content-type": "text/javascript", "cache-control": "max-age=3600" });
+			res.end("window.cached = true");
+			return;
+		}
+		if (req.url === "/cached") {
+			res.writeHead(200, { "content-type": "text/html" });
+			res.end('<!doctype html><script src="/cached.js"></script>');
+			return;
+		}
 		if (req.url === "/file") {
 			res.writeHead(200, { "content-disposition": "attachment; filename=demo.txt" });
 			res.end("from Chromium");
@@ -41,17 +53,19 @@ async function fixture(t: TestContext, idle?: number) {
 	const human = (command: Command) => run(command, { agent: false });
 	const state = async (since?: number) => (await human({ action: "state", since })).state!;
 	const evaluate = async (script: string) => (await run({ action: "evaluate", script })).result;
-	return { url, run, human, evaluate, state, engine, folder, root };
+	return { url, run, human, evaluate, state, engine, folder, root, requests, server };
 }
 
 async function until(state: () => Promise<BrowserState>, matches: (snapshot: BrowserState) => boolean) {
-	const deadline = Date.now() + 5000;
+	// Generous, as a hosted runner can take many times as long as a desk. It returns as soon as the state is there.
+	const deadline = Date.now() + 30_000;
+	let snapshot: BrowserState;
 	do {
-		const snapshot = await state();
+		snapshot = await state();
 		if (matches(snapshot)) return snapshot;
 		await delay(30);
 	} while (Date.now() < deadline);
-	assert.fail("Timed out waiting for browser state");
+	assert.fail(`Timed out waiting for browser state: ${JSON.stringify({ ...snapshot, frame: !!snapshot.frame })}`);
 }
 
 test("pane measurements resize automatic tabs without taking over or replacing an agent's viewport", async (t) => {
@@ -125,6 +139,22 @@ test("project authentication persists, tabs are conversation-scoped and other pr
 	await run({ action: "navigate", url }, different);
 	assert.equal((await run({ action: "evaluate", script: "document.cookie" }, different)).result, "");
 	await assert.rejects(run({ action: "navigate", url: "file:///etc/hosts" }), /HTTP/);
+});
+
+test("a hard reload fetches what an ordinary one takes from the cache, and fails as one does", async (t) => {
+	const { url, run, evaluate, requests, server } = await fixture(t);
+	const fetched = () => requests.filter((path) => path === "/cached.js").length;
+	await run({ action: "navigate", url: `${url}cached` });
+	await run({ action: "reload" });
+	assert.equal(fetched(), 1);
+	assert.equal((await run({ action: "reload", hard: true })).result, `${url}cached`);
+	assert.equal(await evaluate("window.cached"), true);
+	assert.equal(fetched(), 2);
+	await run({ action: "reload" });
+	assert.equal(fetched(), 2);
+	server.close();
+	server.closeAllConnections();
+	await assert.rejects(run({ action: "reload", hard: true }), /ERR_CONNECTION_REFUSED/);
 });
 
 test("takeover blocks all project agents, interrupts pending actions and discards private diagnostics on resume", async (t) => {
