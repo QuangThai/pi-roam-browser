@@ -4,6 +4,7 @@ import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-r
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { command } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { Inspector } from "../inspector.tsx";
 import { BrowserPane } from "../pane.tsx";
 import type { Annotation, BrowserState, Command, Reply } from "../protocol.ts";
 import { shortcuts } from "../shortcuts.ts";
@@ -217,6 +218,52 @@ it("navigates local sites, rotates a mobile viewport and inspects without clicki
 	select(210, 120);
 	await page.screen.findByText("<h1>Title</h1>");
 	assert.deepEqual(commands.at(-1), { action: "inspect", x: 422, y: 195 });
+});
+
+it("shows content dimensions and filters computed properties by value", async () => {
+	const computed: Record<string, string> = {
+		width: "100px",
+		height: "60px",
+		"box-sizing": "border-box",
+		display: "flex",
+	};
+	for (const side of ["top", "bottom", "left", "right"]) {
+		computed[`border-${side}-width`] = "1px";
+		computed[`padding-${side}`] = "4px";
+	}
+	const info = {
+		selector: "#title",
+		tag: "h1",
+		classes: null,
+		styles: { color: "red", "background-color": "white" },
+		region: { x: 0, y: 0, width: 100, height: 60 },
+		scroll: { x: 0, y: 0 },
+		advanced: { computed, path: ["html", "h1#title"], attributes: { role: "heading" } },
+	};
+	page.render(
+		<Inspector
+			info={info}
+			element={{ info, at: { x: 10, y: 10 }, text: "" }}
+			tab="1"
+			url={url}
+			run={async () => ({})}
+			onAsk={() => {}}
+			onPreview={() => {}}
+			onSend={async () => true}
+		/>,
+	);
+	await page.screen.findByText("h1#title");
+	await click("Box model");
+	await page.screen.findByText("90 × 50");
+	await click("Computed");
+	const filter = await page.screen.findByLabelText("Filter computed styles");
+	fireEvent.change(filter, { target: { value: "FLEX" } });
+	await waitFor(() => assert.ok(!page.screen.queryByText("width")));
+	await page.screen.findByText("display");
+	fireEvent.change(filter, { target: { value: "FLEXx" } });
+	await page.screen.findByText("No matching styles.");
+	await click("DOM");
+	await page.screen.findByText("heading");
 });
 
 it("keeps frames and diagnostics tied to their tab when switching", async () => {

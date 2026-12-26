@@ -168,6 +168,11 @@ export type BrowserState = {
 /** A development server on the device Pi Roam runs on. Its title is the page's own words. */
 export type LocalServer = { url: string; title: string };
 export type Inspection = {
+	advanced?: {
+		computed: Record<string, string>;
+		path: string[];
+		attributes: Record<string, string>;
+	};
 	selection?: string;
 	selector: string;
 	tag: string;

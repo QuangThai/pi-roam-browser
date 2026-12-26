@@ -346,6 +346,24 @@ test("only the owner can capture a PNG of the current viewport or full document"
 	await assert.rejects(human({ ...capture, full: true }), /too large/);
 });
 
+test("advanced inspection keeps the DOM path and layout local to the owner", async (t) => {
+	const { run, human, url, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await evaluate(
+		`document.body.innerHTML='<main id="wrap"><input id="field" aria-required="true" value="secret" data-id="private" style="position:fixed;inset:0;padding:4px 8px;--token:private"></main>'`,
+	);
+	const command = { action: "inspect", x: 10, y: 10 } as const;
+	const info = (await human(command)).inspection?.advanced;
+	assert.deepEqual(info?.path, ["html", "body", "main#wrap", "input#field"]);
+	assert.equal(info?.computed["padding-left"], "8px");
+	assert.equal(info?.attributes["aria-required"], "true");
+	assert.doesNotMatch(JSON.stringify(info), /private|secret/);
+	await human({ action: "resume" });
+	const agent = await run(command);
+	assert.equal(agent.inspection, undefined);
+	assert.doesNotMatch(String(agent.result), /wrap|aria-required|padding-left|secret/);
+});
+
 test("HTML export is owner-only, scoped to the selected element and strips form values", async (t) => {
 	const { state, run, human, url, evaluate } = await fixture(t);
 	await run({ action: "navigate", url });

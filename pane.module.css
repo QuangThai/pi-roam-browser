@@ -951,7 +951,57 @@
 	padding: 3px 0;
 }
 .properties dt {
+	overflow-wrap: anywhere;
 	color: var(--muted);
+}
+.declaration {
+	background: none;
+	border: 0;
+	padding: 0;
+	color: inherit;
+	font: inherit;
+	overflow-wrap: anywhere;
+	text-align: left;
+	cursor: pointer;
+}
+.declaration:hover {
+	text-decoration: underline;
+}
+.boxModel {
+	overflow: auto;
+	min-height: 80px;
+	padding: 6px var(--gutter);
+	font: var(--semantic-typography-code-secondary);
+	text-align: center;
+}
+.boxLayer {
+	display: grid;
+	grid-template-areas: "label top ." "left center right" ". bottom .";
+	grid-template-columns: minmax(3em, 1fr) minmax(max-content, 4fr) minmax(3em, 1fr);
+	align-items: center;
+	grid-area: center;
+	border: 1px solid var(--line);
+	background: color-mix(in srgb, #e5ab54 16%, transparent);
+}
+.boxLayer > :first-child {
+	grid-area: label;
+	font: var(--meta);
+}
+.boxLayer[data-layer="margin"] {
+	border-style: dashed;
+	min-width: 25em;
+}
+.boxLayer[data-layer="border"] {
+	background: color-mix(in srgb, #ab8edb 20%, transparent);
+}
+.boxLayer[data-layer="padding"] {
+	background: color-mix(in srgb, #58bd89 24%, transparent);
+}
+.boxLayer strong {
+	grid-area: center;
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+	padding: 4px;
 }
 .properties dd {
 	font: var(--semantic-typography-code-secondary);

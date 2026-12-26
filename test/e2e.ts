@@ -273,6 +273,15 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		const panel = page.getByRole("region", { name: "Developer tools panel" });
 		await panel.getByRole("button", { name: "Copy selector" }).click();
 		await page.locator('body[data-copied="#hero"]').waitFor();
+		await panel.getByRole("button", { name: "Box model" }).click();
+		await panel.getByTitle("Content width × height").waitFor();
+		await panel.getByRole("button", { name: "DOM", exact: true }).click();
+		await panel.getByText(/› .*#hero/).waitFor();
+		await panel.getByRole("button", { name: "Computed" }).click();
+		await panel.getByLabel("Filter computed styles").fill("background-color");
+		await panel.getByTitle("Copy background-color", { exact: true }).click();
+		await page.waitForFunction(() => document.body.dataset.copied === "background-color: rgb(0, 170, 238);");
+		await panel.getByRole("button", { name: "Summary" }).click();
 		await panel.getByRole("button", { name: "Copy CSS" }).click();
 		await page.waitForFunction(() => document.body.dataset.copied?.includes("background-color: rgb(0, 170, 238)"));
 		await panel.getByRole("button", { name: "Copy HTML" }).click();

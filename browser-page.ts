@@ -82,7 +82,7 @@ function capture(page: Page, signal?: AbortSignal) {
 }
 
 // Runs in the page. Return selected metadata rather than copying inputs or an entire DOM subtree.
-function describeElement({ x, y, expected }: Point & { expected?: string }) {
+function describeElement({ x, y, expected, advanced }: Point & { expected?: string; advanced?: boolean }) {
 	const element = document.elementFromPoint(x, y);
 	if (!element) return;
 	const path: string[] = [];
@@ -150,6 +150,79 @@ function describeElement({ x, y, expected }: Point & { expected?: string }) {
 	);
 	const { x: left, y: top, width, height } = element.getBoundingClientRect();
 	const region = { x: left, y: top, width, height };
+	// Keep additional details local to the owner's panel. Avoid arbitrary attributes,
+	// generated content, custom properties and resource URLs.
+	function panelDetails(target: Element) {
+		const names = [
+			...Object.keys(styles),
+			"box-sizing",
+			"min-width",
+			"max-width",
+			"min-height",
+			"max-height",
+			"overflow-x",
+			"overflow-y",
+			"z-index",
+			"visibility",
+			"opacity",
+			"transform",
+			"transform-origin",
+			"flex-direction",
+			"flex-wrap",
+			"flex-grow",
+			"flex-shrink",
+			"flex-basis",
+			"justify-content",
+			"align-items",
+			"align-self",
+			"align-content",
+			"grid-template-columns",
+			"grid-template-rows",
+			"column-gap",
+			"row-gap",
+			"order",
+			"object-fit",
+			"text-align",
+			"text-transform",
+			"white-space",
+			"letter-spacing",
+			"word-break",
+			"text-overflow",
+			"box-shadow",
+			"pointer-events",
+			"outline",
+		];
+		for (const edge of ["top", "right", "bottom", "left"])
+			names.push(edge, `margin-${edge}`, `border-${edge}-width`, `padding-${edge}`);
+		const computed = Object.fromEntries(names.sort().map((key) => [key, style.getPropertyValue(key).slice(0, 512)]));
+		const path: string[] = [];
+		let ancestor: Element | null = target;
+		while (ancestor && path.length < 8) {
+			path.unshift(ancestor.localName + (ancestor.id ? `#${CSS.escape(ancestor.id.slice(0, 80))}` : ""));
+			ancestor = ancestor.parentElement;
+		}
+		if (ancestor) path.unshift("…");
+		const attributes: Record<string, string> = {};
+		for (const key of [
+			"role",
+			"aria-label",
+			"aria-labelledby",
+			"aria-describedby",
+			"aria-hidden",
+			"aria-expanded",
+			"aria-disabled",
+			"aria-required",
+			"alt",
+			"tabindex",
+			"disabled",
+			"required",
+			"inert",
+		]) {
+			const value = target.getAttribute(key);
+			if (value !== null) attributes[key] = value.slice(0, 256) || "(empty)";
+		}
+		return { computed, path, attributes };
+	}
 	const details = {
 		selector,
 		tag: element.localName,
@@ -160,6 +233,7 @@ function describeElement({ x, y, expected }: Point & { expected?: string }) {
 	};
 	return {
 		html,
+		advanced: advanced ? panelDetails(element) : undefined,
 		selector,
 		tag: details.tag,
 		classes: details.classes,
@@ -291,7 +365,7 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 				describeElement,
 				command.action === "annotate"
 					? { x: x + (command.width ?? 0) / 2, y: y + (command.height ?? 0) / 2 }
-					: { x, y },
+					: { x, y, advanced: !signal },
 			);
 			if (command.action === "inspect")
 				return {
@@ -299,6 +373,7 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 						!signal && info
 							? {
 									selector: info.selector,
+									advanced: info.advanced,
 									tag: info.tag,
 									classes: info.classes,
 									styles: info.styles,

@@ -21,12 +21,15 @@ type Props = {
 export function Inspector({ element, info, tab, run, onAsk, url, onPreview, onSend }: Props) {
 	const [editing, edit] = useState(false);
 	const [notice, setNotice] = useState("");
+	const [view, setView] = useState("Summary");
+	const [filter, setFilter] = useState("");
+	const extra = info.advanced;
 	const { styles: css, region, selector, tag, classes } = info;
 	const name =
 		tag +
 		(selector.startsWith("#") ? selector : "") +
 		(classes?.trim() ? `.${classes.trim().split(/\s+/).join(".")}` : "");
-	const rows = [
+	const summary = [
 		["Background", color(css["background-color"])],
 		["Text", color(css.color)],
 		["Font", css["font-family"]],
@@ -39,6 +42,22 @@ export function Inspector({ element, info, tab, run, onAsk, url, onPreview, onSe
 		["Layout", `${css.display} / ${css.position}`],
 		["Gap", css.gap],
 	];
+	const rows =
+		extra && view === "Computed"
+			? Object.entries(extra.computed).filter((pair) =>
+					pair.join(" ").toLowerCase().includes(filter.trim().toLowerCase()),
+				)
+			: extra && view === "DOM"
+				? [["Path", extra.path.join(" › ")], ["Selector", selector], ...Object.entries(extra.attributes)]
+				: summary;
+	async function copyDeclaration(key: string, value: string) {
+		try {
+			await copyText(`${key}: ${value};`);
+			setNotice(`Copied ${key}`);
+		} catch (error) {
+			setNotice(String(error));
+		}
+	}
 	async function copy(kind: "CSS" | "HTML" | "selector") {
 		try {
 			let text = selector;
@@ -83,17 +102,64 @@ export function Inspector({ element, info, tab, run, onAsk, url, onPreview, onSe
 				<LiveCSS {...{ tab, run, info, url, onSend, onPreview, selection: info.selection }} />
 			) : (
 				<>
-					<dl className={styles.properties}>
-						{rows.map(([label, value], index) => (
-							<div key={label}>
-								<dt>{label}</dt>
-								<dd>
-									{index < 2 && <i aria-hidden="true" style={{ backgroundColor: value }} />}
-									{value}
-								</dd>
-							</div>
-						))}
-					</dl>
+					{extra && (
+						<div className={styles.filters} style={{ flexWrap: "wrap" }}>
+							{["Summary", "Box model", "Computed", "DOM"].map((label) => (
+								<button
+									type="button"
+									key={label}
+									className={styles.choice}
+									aria-pressed={view === label}
+									onClick={() => {
+										setView(label);
+										setNotice("");
+									}}
+								>
+									{label}
+								</button>
+							))}
+							{view === "Computed" && (
+								<input
+									type="search"
+									style={{ flexBasis: 120 }}
+									aria-label="Filter computed styles"
+									placeholder="Property or value"
+									value={filter}
+									onChange={(e) => setFilter(e.target.value)}
+								/>
+							)}
+						</div>
+					)}
+					{extra && view === "Box model" ? (
+						<BoxModel css={extra.computed} />
+					) : rows.length === 0 ? (
+						<p>No matching styles.</p>
+					) : (
+						<dl key={view} className={styles.properties}>
+							{rows.map(([label, value], index) => (
+								<div key={label}>
+									<dt>{label}</dt>
+									<dd>
+										{view === "Summary" && index < 2 && (
+											<i aria-hidden="true" style={{ backgroundColor: value }} />
+										)}
+										{view === "Computed" ? (
+											<button
+												type="button"
+												className={styles.declaration}
+												title={`Copy ${label}`}
+												onClick={() => void copyDeclaration(label, value)}
+											>
+												{value}
+											</button>
+										) : (
+											value
+										)}
+									</dd>
+								</div>
+							))}
+						</dl>
+					)}
 					<div className={styles.devActions}>
 						{notice && <output>{notice}</output>}
 						<Button density="compact" hierarchy="tertiary" onClick={() => void copy("CSS")}>
@@ -110,5 +176,44 @@ export function Inspector({ element, info, tab, run, onAsk, url, onPreview, onSe
 				</>
 			)}
 		</>
+	);
+}
+
+function BoxModel({ css }: { css: Record<string, string> }) {
+	function edge(layer: string, side: string) {
+		return css[`${layer}-${side}${layer === "border" ? "-width" : ""}`];
+	}
+	function dimension(axis: string, sides: string[]) {
+		if (!css[axis]?.endsWith("px")) return "auto";
+		let size = Number.parseFloat(css[axis]);
+		if (css["box-sizing"] === "border-box") {
+			for (const side of sides)
+				for (const layer of ["border", "padding"]) size -= Number.parseFloat(edge(layer, side));
+		}
+		return Number(Math.max(0, size).toFixed(2));
+	}
+	let diagram = (
+		<strong title="Content width × height">
+			{dimension("width", ["left", "right"])} × {dimension("height", ["top", "bottom"])}
+		</strong>
+	);
+	for (const layer of ["padding", "border", "margin"]) {
+		diagram = (
+			<div className={styles.boxLayer} data-layer={layer}>
+				<span>{layer}</span>
+				{["top", "right", "bottom", "left"].map((side) => (
+					<span key={side} style={{ gridArea: side }} title={`${layer} ${side}`}>
+						{edge(layer, side)?.replace(/px$/, "")}
+					</span>
+				))}
+				{diagram}
+			</div>
+		);
+	}
+	return (
+		<div className={styles.boxModel}>
+			{diagram}
+			<small>CSS pixels · {css["box-sizing"]}</small>
+		</div>
 	);
 }
