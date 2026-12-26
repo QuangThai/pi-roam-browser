@@ -51,6 +51,7 @@ export async function session(server: TestServer, url: string, demoClick = false
 				"Comparison received",
 				"Responsive check received",
 				"Verification received",
+				"Failure report received",
 				"Analysis received",
 				callAnswer("codemode", {
 					code: `const scan=await tools.quangthai__browser__tools__debug({});

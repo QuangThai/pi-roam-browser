@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { arr, bool, checkValue, int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 
-import { type Command, Device, type Library, Preferences } from "./protocol.ts";
+import { type Command, Device, type Library, Preferences, Workflow } from "./protocol.ts";
 
 const SavedTab = obj({
 	pinned: opt(bool()),
@@ -15,6 +15,7 @@ const SavedTab = obj({
 });
 const Saved = arr(obj({ conversation: str(), tabs: arr(SavedTab) }));
 const Store = obj({
+	workflows: opt(arr(Workflow)),
 	tabs: Saved,
 	bookmarks: arr(obj({ url: str(), title: str() })),
 	history: arr(obj({ url: str(), conversation: str(), time: int() })),
@@ -107,9 +108,28 @@ export class SavedTabs {
 			if (!this.written) throw new Error("Could not save browser data.");
 		}
 		return {
-			...data,
+			bookmarks: data.bookmarks,
+			settings: data.settings,
+			devices: data.devices,
 			history: data.history.filter((h) => h.conversation === conversation).map(({ url, time }) => ({ url, time })),
 		};
+	}
+	async workflows(command: Extract<Command, { action: "workflows" }>) {
+		await this.load();
+		const previous = this.data.workflows ?? [];
+		if (!command.save && !command.remove) return previous;
+		const name = command.save?.name ?? command.remove;
+		const next = previous.filter((w) => w.name !== name);
+		if (command.save) next.push(command.save);
+		if (next.length > 30 || JSON.stringify(next).length > 1000000)
+			throw new Error("Workflow library full. Remove a test first.");
+		this.data.workflows = next;
+		await this.write();
+		if (!this.written) {
+			if (this.data.workflows === next) this.data.workflows = previous;
+			throw new Error("Could not save workflows.");
+		}
+		return next;
 	}
 	private conversations = new Map<string, SavedTab[]>();
 	private loaded = false;

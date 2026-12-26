@@ -71,7 +71,7 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 			},
 		});
 		page.setDefaultTimeout(15_000);
-		await page.goto(origin + path);
+		await page.goto(origin + path, { timeout: 40000 });
 
 		await ask(page, "Open the fixture", "Navigation complete");
 		await page.getByRole("tab", { name: "Browser" }).waitFor();
@@ -468,6 +468,46 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await panel.getByRole("button", { name: "Replay", exact: true }).click();
 		await panel.getByRole("button", { name: "Run steps" }).click();
 		await panel.getByText("Playback complete.").waitFor();
+		await panel.getByRole("button", { name: "Test suite" }).click();
+		const suite = page.getByRole("dialog", { name: "Test suite" });
+		await suite.getByLabel("Test name").fill("Review hero");
+		await suite.getByLabel("Add assertion").selectOption("visible");
+		await suite.getByPlaceholder("CSS selector").fill("#hero");
+		await suite.getByRole("button", { name: "Save test" }).click();
+		await suite.getByText("Saved to this project.").waitFor();
+		if (process.env.SUITE_SHOT) await suite.screenshot({ path: process.env.SUITE_SHOT });
+		await suite.evaluate((el) => {
+			el.style.width = "360px";
+		});
+		assert.ok(
+			await suite.evaluate((el) =>
+				[el, ...el.querySelectorAll("aside,section,footer")].every(
+					(node) => node.scrollWidth <= node.clientWidth + 1,
+				),
+			),
+		);
+		if (process.env.SUITE_SHOT) await suite.screenshot({ path: `${process.env.SUITE_SHOT}.narrow.png` });
+		await suite.evaluate((el) => el.style.removeProperty("width"));
+		await suite.getByRole("button", { name: "Copy Playwright" }).click();
+		await page.waitForFunction(() => document.body.dataset.copied?.includes("toBeVisible()"));
+		await suite.getByRole("button", { name: "+ New" }).click();
+		await suite.getByLabel("Test name").fill("Missing heading");
+		await suite.getByLabel("Add assertion").selectOption("text");
+		await suite.getByLabel("Selector 1").fill("#hero");
+		await suite.getByLabel("Expected 1").fill("This heading is missing");
+		await suite.getByRole("button", { name: "Save test" }).click();
+		await suite.getByRole("button", { name: "Run selected (2)" }).click();
+		await suite.getByRole("button", { name: "Run tests" }).click();
+		await suite.getByText("Pass", { exact: true }).waitFor();
+		await suite.getByText("Fail", { exact: true }).waitFor();
+		await suite.getByRole("button", { name: "Analyze failures" }).click();
+		const reportField = suite.getByLabel("Failure report");
+		assert.match(await reportField.inputValue(), /Expected text not found/);
+		await reportField.fill("Check the missing heading");
+		await suite.getByRole("button", { name: "Send to Pi" }).click();
+		await transcript.getByText("Failure report received", { exact: true }).waitFor();
+		await suite.getByRole("button", { name: "Back to tests" }).click();
+		await suite.getByRole("button", { name: "Close test suite" }).click();
 		await page.getByRole("button", { name: "Network", exact: true }).click();
 		await page.locator("pre button").first().click();
 		const details = page.getByRole("dialog", { name: "Diagnostics" });

@@ -3,11 +3,14 @@ import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import styles from "./pane.module.css";
 import type { Command, RecordedTarget, RecorderInput } from "./protocol.ts";
 import { copyText } from "./style-utils.ts";
+import { Suite } from "./suite.tsx";
 import type { Act, Run } from "./use-browser.ts";
 
 type Step = { id: number; input?: RecorderInput; target?: RecordedTarget; failed?: boolean };
 type Mode = "idle" | "recording" | "confirm" | "playing" | "manual";
 type Props = {
+	url: string;
+	onSend: (text: string) => Promise<boolean>;
 	tab: string;
 	act: Act;
 	run: Run;
@@ -21,7 +24,8 @@ function description({ input, target, failed }: Step) {
 	if (input.kind === "scroll") return `Scroll ${Math.round(input.dx)}, ${Math.round(input.dy)} px · ${name}`;
 	return `Click ${name} · ${input.x}, ${input.y}`;
 }
-export function Recorder({ tab, act, run, listener, waitForInput }: Props) {
+export function Recorder({ tab, act, run, listener, waitForInput, url, onSend }: Props) {
+	const [suite, openSuite] = useState(false);
 	const [steps, setSteps] = useState<Step[]>([]);
 	const [mode, setMode] = useState<Mode>("idle");
 	const [notice, say] = useState("");
@@ -91,7 +95,7 @@ export function Recorder({ tab, act, run, listener, waitForInput }: Props) {
 				);
 			// Inspect before the real mouse/key event in the same ordered input queue.
 			act(
-				{ action: "recorder", tab, input },
+				{ action: "recorder", tab, input, suggest: true },
 				(reply) => update(reply.recorded),
 				() => update(),
 			);
@@ -149,11 +153,27 @@ export function Recorder({ tab, act, run, listener, waitForInput }: Props) {
 		rows.splice(i + by, 0, row);
 		setSteps(rows);
 	}
+	if (suite)
+		return (
+			<Suite
+				{...{ tab, url, run, onSend, waitForInput }}
+				recording={ready ? steps : []}
+				close={() => openSuite(false)}
+			/>
+		);
 	return (
 		<>
 			<div className={styles.filters} style={{ flexWrap: "wrap" }}>
 				{idle ? (
 					<>
+						<Button
+							density="compact"
+							hierarchy="secondary"
+							disabled={!/^https?:/.test(url)}
+							onClick={() => openSuite(true)}
+						>
+							Test suite
+						</Button>
 						<Button
 							density="compact"
 							hierarchy="primary"

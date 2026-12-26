@@ -4,7 +4,11 @@ Debug runs a read-only scan on the active page outside takeover. The initial mes
 
 Diagnosis and fix modes issue different instructions to Pi. Existing conversation permissions still govern its tools. The checkbox does not change those permissions or create a read-only sandbox. Take over to interrupt browser access. Use the conversation controls to stop other agent work.
 
-Recorder is owner-only and requires takeover. The panel keeps steps in memory. The server compares the tab, URL, viewport, action and target metadata using a signature scoped to the current takeover. The panel receives a short tag and signature. The recorder does not store typed or pasted text. Normal input still goes to the website. Click positions and navigation keys can reveal interaction patterns. Avoid recording sensitive workflows, including on-screen keypads.
+Recorder is owner-only and requires takeover. The panel keeps temporary steps in memory. The server compares the tab, URL, viewport, action and target metadata using a signature scoped to the current takeover. The panel receives a tag, signature, suggested CSS selector and origin plus path. The recorder does not store typed or pasted text. Normal input still goes to the website. Click positions and navigation keys can reveal interaction patterns. Avoid recording sensitive workflows, including on-screen keypads.
+
+**Save test** stores the test name, paths, selectors, actions and assertions in the project browser data file. Other conversations in the project can use these tests during takeover. Never put secrets in names, paths, selectors or expected text. Query strings, fragments, embedded URL credentials and takeover signatures are excluded from recorded routes and saved action targets. A saved test uses selectors instead of the temporary signature. Review targets and use a test account. Navigation, clicks and keys can change real data or discard unsaved work. The runner checks the tab, current origin and takeover between actions. An action can itself trigger navigation to another site.
+
+Reports can contain private test names and errors. Review the editable failure report before sending it to Pi. Clipboard exports can contain the complete saved workflow. No test is submitted for analysis automatically.
 
 Replaying clicks and keys can submit forms, change data or navigate away. Target checks cannot detect every change in page behavior. Review each step and restore the intended starting state before running. Stop prevents subsequent steps. It cannot undo an action already sent to Chromium.
 

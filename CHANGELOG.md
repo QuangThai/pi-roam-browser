@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Save Recorder workflows per project, edit CSS targets, add assertions and run selected tests with automatic waits. Review failures with Pi or copy a Playwright test. The test library and editor share a responsive dialog.
+
 - Start a Pi debugging session from Developer tools. Scan for script errors, failed requests, broken images and horizontal overflow. Review the request, optionally ask Pi to fix project code and compare follow-up scans with the original measurements.
 
 - Record up to 100 actions on a browser tab during takeover. Review, reorder or remove steps, replay with target checks and pause for manual input. Copy a JSON summary without typed text.

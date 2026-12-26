@@ -367,6 +367,8 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									debugRevision={state.debugRevision}
 									recorder={
 										<Recorder
+											url={tab.url}
+											onSend={(text) => deliver([], text)}
 											tab={tab.id}
 											act={act}
 											run={run}

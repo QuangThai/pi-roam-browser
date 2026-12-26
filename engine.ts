@@ -10,6 +10,7 @@ import { responsiveShots, verifyPage } from "./responsive-shots.ts";
 import { type SavedTab, SavedTabs } from "./saved-tabs.ts";
 import { siteStorage } from "./site-storage.ts";
 import { SleepingTab, Tab, viewport } from "./tab.ts";
+import { testStep, validateWorkflow } from "./workflow-runner.ts";
 
 const idleTimeout = 30 * 60 * 1000;
 type Group = {
@@ -314,10 +315,12 @@ class Project {
 			action !== "networkDetail" &&
 			action !== "resetCSS" &&
 			action !== "storage" &&
-			action !== "recorder";
+			action !== "recorder" &&
+			action !== "workflows" &&
+			action !== "testStep";
 		const version = gesture ? ++this.controlVersion : this.controlVersion;
 		if (this.measuring) await this.measuring.catch(() => {});
-		if (action === "recorder") {
+		if (action === "recorder" || action === "workflows" || action === "testStep") {
 			const group = this.groups.get(conversation);
 			const tab = group?.active;
 			const access = this.access;
@@ -327,7 +330,17 @@ class Project {
 					throw new Error("Tab or control changed.");
 			};
 			check();
-			return recorderStep(tab.page, access, tab.id, command.input, command.replay, check);
+			if (action === "workflows") {
+				if (command.save) validateWorkflow(command.save, new URL(tab.page.url()).origin);
+				const workflows = await this.saved.workflows(command);
+				check();
+				return { workflows };
+			}
+			if (action === "testStep") {
+				this.touch();
+				return testStep(tab.page, command.start, command.step, check);
+			}
+			return recorderStep(tab.page, access, tab.id, command.input, command.replay, check, command.suggest);
 		}
 		if (action === "storage") {
 			const group = this.groups.get(conversation);

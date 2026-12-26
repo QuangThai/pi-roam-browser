@@ -114,9 +114,37 @@ const recorderInput = union([
 	}),
 ]);
 export type RecorderInput = Static<typeof recorderInput>;
-export type RecordedTarget = { signature: string; tag: string };
+const route = str({ min: 1, max: 2048 });
+const css = str({ min: 1, max: 512 });
+const workflowStep = union([
+	obj({ kind: lit("click"), selector: css, tag: str({ min: 1, max: 32 }), url: route }),
+	obj({
+		kind: lit("key"),
+		key: oneOf("Tab", "Shift+Tab", "Enter", "Escape", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"),
+		url: route,
+		selector: css,
+	}),
+	obj({ kind: lit("scroll"), ...position, dx: num(), dy: num(), url: route }),
+	obj({ kind: lit("manual") }),
+	obj({ kind: oneOf("visible", "hidden", "exists"), selector: css }),
+	obj({ kind: lit("text"), selector: css, value: str({ min: 1, max: 512 }) }),
+	obj({ kind: lit("url"), value: route }),
+]);
+export type WorkflowStep = Static<typeof workflowStep>;
+const workflowName = str({ min: 1, max: 80 });
+export const Workflow = obj({ name: workflowName, start: route, steps: arr(workflowStep) });
+export type Workflow = Static<typeof Workflow>;
+export type RecordedTarget = { signature: string; tag: string; route?: string; selector?: string };
 export const Command = union([
-	obj({ action: lit("recorder"), ...tab, input: recorderInput, replay: opt(str({ min: 1, max: 64 })) }),
+	obj({ action: lit("workflows"), ...tab, save: opt(Workflow), remove: opt(workflowName) }),
+	obj({ action: lit("testStep"), ...tab, start: route, step: opt(workflowStep) }),
+	obj({
+		action: lit("recorder"),
+		...tab,
+		input: recorderInput,
+		suggest: opt(bool()),
+		replay: opt(str({ min: 1, max: 64 })),
+	}),
 	obj({
 		action: lit("storage"),
 		...tab,
@@ -303,6 +331,8 @@ export type PerformanceReport = {
 	};
 };
 export type Reply = {
+	workflows?: Workflow[];
+	waiting?: string;
 	recorded?: RecordedTarget;
 	storage?: StorageView;
 	profile?: PerformanceReport;
