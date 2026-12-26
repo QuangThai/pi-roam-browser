@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CDPSession, Page } from "playwright";
 import { AgentFeedback } from "./agent-feedback.ts";
+import { forgetTargets } from "./agent-targets.ts";
 import { diagnostics } from "./browser-page.ts";
 import type { Point, Viewport } from "./protocol.ts";
 import { isWebPage, type SavedTab } from "./saved-tabs.ts";
@@ -142,6 +143,7 @@ export class Tab {
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) failed = request.url();
 		});
 		page.on("framenavigated", (frame) => {
+			forgetTargets(page);
 			if (frame !== page.mainFrame()) return;
 			void this.editor.release();
 			this.feedback.clearTarget();

@@ -1,6 +1,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { CloseIcon, DeleteIcon } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { AgentPanel } from "./agent-panel.tsx";
 import { IconAction } from "./controls.tsx";
 import { DebugPanel } from "./debug-panel.tsx";
 import { DiagnosticReview, redact } from "./diagnostic-review.tsx";
@@ -15,10 +16,20 @@ import { StoragePanel } from "./storage-panel.tsx";
 import { copyText } from "./style-utils.ts";
 import type { Run } from "./use-browser.ts";
 
-export type DevTool = Panel | "elements" | "performance" | "storage" | "recorder" | "debug";
+export type DevTool = Panel | "elements" | "performance" | "storage" | "recorder" | "debug" | "agent";
 type Read = { ids?: string[]; requests?: RequestSummary[]; key: string; entries?: string[]; error?: string };
 const fields = ["method", "status", "domain", "type"] as const;
-const tools: DevTool[] = ["console", "network", "errors", "elements", "performance", "storage", "recorder", "debug"];
+const tools: DevTool[] = [
+	"console",
+	"network",
+	"errors",
+	"elements",
+	"performance",
+	"storage",
+	"recorder",
+	"debug",
+	"agent",
+];
 function isLog(tool: DevTool): tool is Panel {
 	return tool === "network" || tool === "console" || tool === "errors";
 }
@@ -155,7 +166,9 @@ export function DevTools({
 					<CloseIcon />
 				</IconAction>
 			</div>
-			{tool === "debug" ? (
+			{tool === "agent" ? (
+				<AgentPanel run={run} human={human} onSend={onSend} />
+			) : tool === "debug" ? (
 				<DebugPanel key={url} tab={tab} human={human} run={run} revision={debugRevision ?? 0} onSend={onSend} />
 			) : tool === "recorder" ? (
 				human ? (

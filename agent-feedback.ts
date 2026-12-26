@@ -1,4 +1,5 @@
 import type { Page } from "playwright";
+import { agentLocator } from "./agent-targets.ts";
 import type { AgentActivity, Command, Point, Region, Reply } from "./protocol.ts";
 
 function kindOf(command: Command): AgentActivity["kind"] | undefined {
@@ -32,9 +33,11 @@ function kindOf(command: Command): AgentActivity["kind"] | undefined {
 }
 
 // Only geometry leaves the page. Never read a field's value or the accessible name.
-async function box(page: Page, command: Command, point?: Point) {
+async function box(page: Page, command: Command, point?: Point, signal?: AbortSignal) {
 	if ("selector" in command || command.action === "type" || command.action === "key")
-		return page.locator("selector" in command ? command.selector : ":focus").boundingBox({ timeout: 350 });
+		return agentLocator(page, "selector" in command ? command.selector : ":focus", signal).boundingBox({
+			timeout: 350,
+		});
 	if (point && command.action !== "scroll")
 		return page.evaluate(({ x, y }) => {
 			const el = document.elementFromPoint(x, y);
@@ -59,7 +62,7 @@ export class AgentFeedback {
 	clearTarget() {
 		if (this.cue) this.cue = { id: this.cue.id, kind: this.cue.kind, done: this.cue.done };
 	}
-	async perform(page: Page, command: Command, execute: () => Promise<Reply>) {
+	async perform(page: Page, command: Command, execute: () => Promise<Reply>, signal?: AbortSignal) {
 		const kind = kindOf(command);
 		if (!kind) return execute();
 		const point =
@@ -70,7 +73,7 @@ export class AgentFeedback {
 		this.cue = cue;
 		this.expires = Infinity;
 		// Start the lookup alongside Playwright. Feedback must never delay or fail an action.
-		void box(page, command, point)
+		void box(page, command, point, signal)
 			.then((rect) => {
 				if (!rect || this.cue !== cue) return;
 				const { x, y, width, height } = rect;

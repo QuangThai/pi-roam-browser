@@ -617,6 +617,22 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 			.getByText(/Check for layout regressions/)
 			.first()
 			.waitFor();
+		await panel.getByRole("button", { name: "Agent", exact: true }).click();
+		const lock = panel.getByLabel("Read-only", { exact: true });
+		await lock.click();
+		await panel.getByText(/Read-only browser tools for this project/).waitFor();
+		assert.equal(await lock.isChecked(), true);
+		await panel.getByRole("button", { name: "Review page" }).click();
+		assert.match(await panel.getByLabel("Browser task").inputValue(), /accessibility/);
+		if (process.env.AGENT_SHOT) await panel.screenshot({ path: process.env.AGENT_SHOT });
+		await panel.getByRole("button", { name: "Send task" }).click();
+		await transcript.getByText("Agent review received", { exact: true }).waitFor();
+		await panel.getByText("wait + read", { exact: true }).waitFor();
+		await panel.getByRole("button", { name: "Clear activity" }).click();
+		await panel.getByText(/No browser actions/).waitFor();
+		await lock.click();
+		await panel.getByText(/Last 30 calls/).waitFor();
+		assert.equal(await lock.isChecked(), false);
 		await page.getByRole("button", { name: "Developer tools", exact: true }).click();
 		await more.click();
 		await page.getByRole("menuitem", { name: "Pin tab", exact: true }).click();

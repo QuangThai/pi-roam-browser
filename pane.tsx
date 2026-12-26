@@ -81,7 +81,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const { fullscreen, toggleFullscreen } = useFullscreen(pane);
 	const control = useControl(state);
 	const activity = state?.control === "human" ? undefined : state?.activity;
-	const status = activity ? activityLabel(activity) : words[control];
+	const status = (activity ? activityLabel(activity) : words[control]) + (state?.agentReadOnly ? " · Read-only" : "");
 	useKeptFocus(pane);
 	const typeNext = useRef(false);
 	const serial = useRef(0);
@@ -382,7 +382,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									tab={tab.id}
 									url={tab.url}
 									run={run}
-									key={`${tab.id}:${dev}:${dev === "performance" ? tab.url : state.control === "human"}`}
+									key={`${tab.id}:${dev}:${dev === "performance" || dev === "agent" ? tab.url : state.control === "human"}`}
 									element={target}
 									onPreview={(id, box) => setPreview({ id, box })}
 									onAsk={(at, selector) => ask(at, "", selector)}
@@ -468,7 +468,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 										hierarchy="primary"
 										onClick={() =>
 											act({ action: "resume" }, () => {
-												if (tool !== "debug") open();
+												if (tool !== "debug" && tool !== "agent") open();
 											})
 										}
 									>

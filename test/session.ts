@@ -58,6 +58,11 @@ export async function session(server: TestServer, url: string, demoClick = false
 					return tools.quangthai__browser__tools__debug({tab:scan.tab,pageId:scan.pageId});`,
 				}),
 				"Debug scan received",
+				callAnswer("codemode", {
+					code: `const tree=await tools.quangthai__browser__tools__read({refs:true,waitFor:"#hero",timeout:3000});
+					return tree.includes("[ref=pi-ref:");`,
+				}),
+				"Agent review received",
 			],
 		},
 		context,

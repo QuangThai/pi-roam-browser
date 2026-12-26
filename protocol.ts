@@ -36,7 +36,12 @@ export const parameters = {
 	reload: { hard: opt(bool()) },
 	tabs: {},
 	screenshot: {},
-	read: {},
+	read: {
+		refs: opt(bool()),
+		waitFor: opt(selector),
+		state: opt(oneOf("visible", "hidden", "attached", "detached")),
+		timeout: opt(int({ min: 100, max: 15000 })),
+	},
 	resize: { width: size, height: size },
 	click: { selector },
 	fill: { selector, text: str() },
@@ -210,7 +215,9 @@ export const Command = union([
 	obj({ action: lit("state"), since: opt(int()), pane: opt(obj(parameters.resize)) }),
 	obj({ action: oneOf("install", "servers", "takeover", "resume", "fit") }),
 	obj({ action: lit("annotate"), expected: opt(selector), ...position, width: opt(num()), height: opt(num()) }),
-	obj({ action: oneOf("back", "forward", "tabs", "screenshot", "read") }),
+	obj({ action: oneOf("back", "forward", "tabs", "screenshot") }),
+	obj({ action: lit("read"), ...parameters.read }),
+	obj({ action: lit("agentControl"), readOnly: opt(bool()), clear: opt(bool()) }),
 	obj({ action: lit("reload"), ...parameters.reload }),
 	obj({ action: lit("new"), ...parameters.new }),
 	obj({ action: lit("navigate"), ...parameters.navigate }),
@@ -269,6 +276,7 @@ export type DebugReport = {
 	loadMs?: number;
 };
 export type BrowserState = {
+	agentReadOnly?: boolean;
 	debugRevision?: number;
 	activity?: AgentActivity;
 	settings?: Preferences;
@@ -368,7 +376,15 @@ export type PerformanceReport = {
 		blockingMs?: number;
 	};
 };
+export type AgentEntry = {
+	id: number;
+	action: string;
+	status: "Running" | "Done" | "Failed" | "Blocked" | "Interrupted";
+	duration?: number;
+};
 export type Reply = {
+	agentLog?: AgentEntry[];
+	agentReadOnly?: boolean;
 	workspaces?: Workspace[];
 	workflows?: Workflow[];
 	waiting?: string;

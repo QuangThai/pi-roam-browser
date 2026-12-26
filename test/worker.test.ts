@@ -35,7 +35,10 @@ it("runs browser tools through code mode, shows the conversation's pane and retu
 				const code = `
 					await tools.quangthai__browser__tools__navigate({url: "about:blank"});
 					await tools.quangthai__browser__tools__evaluate({script: 'document.body.innerHTML = "<input id=name>"'});
-					await tools.quangthai__browser__tools__fill({selector: "#name", text: "Pi"});
+					const tree = await tools.quangthai__browser__tools__read({refs:true, waitFor:"#name"});
+					const ref = tree.match(/ref=(pi-ref:[a-zA-Z0-9:-]+)/)?.[1];
+					if (!ref) throw new Error("Missing field reference");
+					await tools.quangthai__browser__tools__fill({selector:ref, text: "Pi"});
 					const {active} = await tools.quangthai__browser__tools__tabs({});
 					await tools.quangthai__browser__tools__new({});
 					await tools.quangthai__browser__tools__select({tab: active});

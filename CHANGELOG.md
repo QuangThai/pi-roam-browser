@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Give Pi a browser task from the Agent panel, review recent tool outcomes and restrict browser tools to read-only across a project. Read can now wait for a selector or return temporary element references for click and fill.
+
 - Save selected tabs as named project workspaces, search and update saved groups, and restore them alongside the current tabs with background pages loaded on demand.
 
 - Edit frozen screenshots with arrows, boxes, freehand strokes, highlights, text, numbered markers, solid redactions and cropping. Zoom, pan, undo or redo before applying the edits to the PNG.

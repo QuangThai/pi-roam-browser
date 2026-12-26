@@ -4,6 +4,7 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Page, Request } from "playwright";
+import { agentLocator, readPage } from "./agent-targets.ts";
 import { networkDetail, requestTiming, safeUrl } from "./network-detail.ts";
 import type { Command, Panel, Point, Region, Reply } from "./protocol.ts";
 
@@ -322,10 +323,10 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 			await (command.hard ? hardReload(page, signal) : page.reload(navigation));
 			break;
 		case "click":
-			await page.locator(command.selector).click({ signal });
+			await agentLocator(page, command.selector, signal).click({ signal });
 			break;
 		case "fill":
-			await page.locator(command.selector).fill(command.text, { signal });
+			await agentLocator(page, command.selector, signal).fill(command.text, { signal });
 			break;
 		case "type":
 			await page.keyboard.type(command.text);
@@ -387,7 +388,7 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 		case "screenshot":
 			return { screenshot: await capture(page, signal) };
 		case "read":
-			return { result: await page.ariaSnapshot({ signal }) };
+			return { result: await readPage(page, command, signal) };
 		case "elementHTML": {
 			const info = await page.evaluate(describeElement, { x: command.x, y: command.y, expected: command.selector });
 			if (!info?.html) throw new Error("Select the element again.");

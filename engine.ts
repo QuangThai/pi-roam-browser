@@ -4,7 +4,7 @@ import type { BrowserContext, chromium, Page } from "playwright";
 import { pageAction } from "./browser-page.ts";
 import { scanPage } from "./debug-scan.ts";
 import { profilePage } from "./performance-profile.ts";
-import { type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
+import { type AgentEntry, type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
 import { recorderStep } from "./recorder.ts";
 import { responsiveShots, verifyPage } from "./responsive-shots.ts";
 import { type SavedTab, SavedTabs } from "./saved-tabs.ts";
@@ -49,6 +49,9 @@ class Project {
 	private expired = false;
 	private controlVersion = 0;
 	private access = new AbortController();
+	private readOnly = false;
+	private activityId = 0;
+	private logs = new Map<string, AgentEntry[]>();
 	private launch: () => Promise<BrowserContext>;
 	private idleMs: number;
 	private saved: SavedTabs;
@@ -128,6 +131,7 @@ class Project {
 		this.expired = true;
 		this.blank = undefined;
 		this.groups.clear();
+		this.logs.clear();
 		this.context = undefined;
 	}
 
@@ -279,6 +283,7 @@ class Project {
 			tabs,
 			active: active?.id ?? "",
 			debugRevision: watch ? active?.debugRevision : undefined,
+			agentReadOnly: watch ? this.readOnly : undefined,
 			settings: watch ? this.saved.settings : undefined,
 			devices: watch ? this.saved.devices : undefined,
 
@@ -296,6 +301,53 @@ class Project {
 		const { agent, conversation } = scope;
 		const { action } = command;
 		if (agent && !Object.hasOwn(parameters, action)) throw new Error("This action is reserved for the browser owner");
+		if (action === "agentControl") {
+			if (command.clear) this.logs.delete(conversation);
+			if (command.readOnly !== undefined && command.readOnly !== this.readOnly) {
+				this.readOnly = command.readOnly;
+				if (this.readOnly && !this.access.signal.aborted) {
+					this.access.abort(new Error("Browser switched to read-only mode."));
+					this.access = new AbortController();
+				}
+			}
+			return {
+				agentReadOnly: this.readOnly,
+				agentLog: this.logs.get(conversation)?.map((entry) => ({ ...entry })) ?? [],
+			};
+		}
+		if (!agent) return this.execute(scope, command);
+		const signal = this.access.signal;
+		signal.throwIfAborted();
+		const start = performance.now();
+		const entry: AgentEntry = {
+			id: ++this.activityId,
+			action: action === "read" && command.waitFor ? "wait + read" : action,
+			status: "Running",
+		};
+		const rows = this.logs.get(conversation) ?? [];
+		rows.unshift(entry);
+		if (rows.length > 30) rows.pop();
+		this.logs.set(conversation, rows);
+		try {
+			if (this.readOnly && !["tabs", "read", "inspect", "screenshot", "diagnostics", "debug"].includes(action)) {
+				entry.status = "Blocked";
+				throw new Error(
+					"Read-only browser mode. Only tabs, read, inspect, screenshot, diagnostics and debug are available.",
+				);
+			}
+			const reply = await this.execute(scope, command);
+			entry.status = "Done";
+			return reply;
+		} catch (error) {
+			if (entry.status === "Running") entry.status = signal.aborted ? "Interrupted" : "Failed";
+			throw error;
+		} finally {
+			entry.duration = Math.round(performance.now() - start);
+		}
+	}
+	private async execute(scope: Scope, command: Command): Promise<Reply> {
+		const { agent, conversation } = scope;
+		const { action } = command;
 		const signal = agent ? this.access.signal : undefined;
 		signal?.throwIfAborted();
 		// A newer owner gesture supersedes a pending resume, even during a responsive preview.
@@ -686,7 +738,7 @@ class Project {
 			return reply;
 		}
 		const execute = () => pageAction(tab.page, command, folder, signal);
-		return signal ? tab.feedback.perform(tab.page, command, execute) : execute();
+		return signal ? tab.feedback.perform(tab.page, command, execute, signal) : execute();
 	}
 }
 

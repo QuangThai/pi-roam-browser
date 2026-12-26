@@ -63,6 +63,14 @@ Pi's browser tools open the pane without moving focus out of chat. You can also 
 - **Review and replay.** Use the arrows to reorder steps, × to remove a step or **Append** to keep recording. Restore the initial page, viewport and scroll position yourself. Choose **Replay**, review the steps and select **Run steps**. For manual steps, perform the action on the page and choose **Continue**. Stop cancels remaining steps. Changed pages or targets can interrupt playback. Replay uses short fixed delays, so slow pages may need another attempt.
 - **Keep a summary.** **Copy JSON** copies the action list for reference. It omits typed text, site addresses and replay signatures. Leaving the panel, changing tabs or resuming Pi discards the temporary recording. Save a test before leaving to run it later.
 
+### Browser agent
+
+Open **Developer tools → Agent**. Choose **Review page**, **Check layout** or **Trace errors**, or write your own task. Edit the request before pressing **Send task**. Pi responds in the current conversation. **Activity** shows the latest 30 calls in this conversation with duration and outcome. **Clear activity** clears this list only.
+
+Turn on **Read-only** to limit the project's browser agent tools to tabs, read, inspect, screenshot, diagnostics and debug. This affects all conversations in the project until you turn it off or the plugin server restarts. Use **Take over** to pause all browser tool calls. These controls do not restrict other tools available to Pi.
+
+When programming with the browser tools, use `read({refs:true})` to request an accessibility snapshot with temporary element references. Copy the full `pi-ref:…` value from a reference into the selector argument of click or fill. Get fresh references after navigation, takeover or another reference snapshot. A read can also wait for a selector, for example `read({waitFor:"#results",state:"visible",timeout:5000})`. Supported states are visible, hidden, attached and detached. The wait defaults to five seconds and accepts 100–15,000 ms.
+
 ### Regression tests
 
 1. Choose **Take over → Developer tools → Recorder → Test suite** on the site under test. The editor starts with the completed recording, if any. Use **+ New** for a test with only assertions. On narrow screens, **Tests** switches between the editor and the project library.
