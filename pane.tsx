@@ -136,10 +136,18 @@ export function BrowserPane({ run, send }: BrowserProps) {
 		typeNext.current = true;
 		act({ action: "new" });
 	}
-	const start = <Start open={visit} run={run} />;
+	const start = (
+		<Start
+			open={visit}
+			run={run}
+			closed={state?.closed}
+			// Listing the tabs opens them. It isn't a step in any page, so it doesn't take over from Pi.
+			reopen={() => run({ action: "tabs" }).catch((reason) => setError(String(reason)))}
+		/>
+	);
 	// Chromium's own error page has an address of its own: show the one that failed, if it was opened here.
 	const failed = tab?.url.startsWith("chrome-error:");
-	const url = failed ? (visited?.tab === active ? visited.url : "") : tab?.url;
+	const url = failed ? (visited?.tab === active ? visited.url : (tab?.failed ?? "")) : tab?.url;
 	return (
 		<PopupContainer value={fullscreen ? pane.current : null}>
 			<CommandScope>

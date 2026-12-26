@@ -77,13 +77,16 @@ export const Command = union([
 export type Command = Static<typeof Command>;
 export type BrowserState = {
 	scroll?: Point;
-	tabs: { id: string; title: string; url: string }[];
+	/** `failed` is the address of a page that could not be loaded. */
+	tabs: { id: string; title: string; url: string; failed?: string }[];
 	active: string;
 	fitPane: boolean;
 	viewport: Viewport;
 	control: "agent" | "human" | "idle";
 	revision: number;
 	frame?: string;
+	/** How many tabs reopen, once Chromium has closed. */
+	closed?: number;
 };
 /** A development server on the device Pi Roam runs on. Its title is the page's own words. */
 export type LocalServer = { url: string; title: string };

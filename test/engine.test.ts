@@ -1,20 +1,30 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium } from "playwright";
+import { type BrowserContext, chromium } from "playwright";
 import { BrowserEngine } from "../engine.ts";
 import type { BrowserState, Command, Scope } from "../protocol.ts";
+
+/** What a test reaches for inside the engine, to end its Chromium as a crash would. */
+type Inside = { projects: Map<string, { context: Promise<BrowserContext> }> };
 
 async function fixture(t: TestContext, idle?: number) {
 	const requests: (string | undefined)[] = [];
 	const root = await mkdtemp(join(tmpdir(), "pi-roam-browser-"));
 	const folder = join(root, "project");
 	await mkdir(folder);
-	const engine = new BrowserEngine(join(root, "profiles"), chromium, idle);
+	const engines: BrowserEngine[] = [];
+	/** An engine over the same profiles, as after a restart. */
+	function start() {
+		const engine = new BrowserEngine(join(root, "profiles"), chromium, idle);
+		engines.push(engine);
+		return engine;
+	}
+	const engine = start();
 	const server = createServer((req, res) => {
 		requests.push(req.url);
 		if (req.url === "/cached.js") {
@@ -41,7 +51,7 @@ async function fixture(t: TestContext, idle?: number) {
 	});
 	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 	t.after(async () => {
-		await engine.close();
+		for (const engine of engines) await engine.close();
 		server.close();
 		await rm(root, { recursive: true, force: true });
 	});
@@ -53,7 +63,7 @@ async function fixture(t: TestContext, idle?: number) {
 	const human = (command: Command) => run(command, { agent: false });
 	const state = async (since?: number) => (await human({ action: "state", since })).state!;
 	const evaluate = async (script: string) => (await run({ action: "evaluate", script })).result;
-	return { url, run, human, evaluate, state, engine, folder, root, requests, server };
+	return { url, run, human, evaluate, state, engine, folder, root, requests, server, start };
 }
 
 async function until(state: () => Promise<BrowserState>, matches: (snapshot: BrowserState) => boolean) {
@@ -157,6 +167,98 @@ test("a hard reload fetches what an ordinary one takes from the cache, and fails
 	await assert.rejects(run({ action: "reload", hard: true }), /ERR_CONNECTION_REFUSED/);
 });
 
+test("tabs reopen after a restart as they were, each loading once it is used", async (t) => {
+	const { url, run, human, evaluate, requests, engine, folder, start } = await fixture(t);
+	await run({ action: "navigate", url: `${url}one` });
+	await run({ action: "new", url: `${url}two` });
+	await run({ action: "resize", width: 390, height: 844 });
+	await run({ action: "new", url: `${url}three` });
+	const before = (await run({ action: "tabs" })).result as BrowserState;
+	await run({ action: "switch", tab: before.tabs[1].id });
+	await run({ action: "navigate", url: `${url}other` }, { conversation: "other" });
+	await engine.close();
+	requests.length = 0;
+
+	const next = start();
+	const scope = { folder, conversation: "main", project: "project" };
+	const again = (command: Command, agent = true) => next.run({ ...scope, agent }, command);
+	const after = (await again({ action: "tabs" })).result as BrowserState;
+	assert.deepEqual(after.tabs, before.tabs);
+	assert.equal(after.active, before.tabs[1].id);
+	assert.deepEqual(after.viewport, { width: 390, height: 844 });
+	assert.equal(after.fitPane, false);
+	assert.deepEqual(requests, []);
+	assert.equal((await again({ action: "evaluate", script: "location.pathname" })).result, "/two");
+	assert.deepEqual(
+		requests.filter((path) => path !== "/favicon.ico"),
+		["/two"],
+	);
+	// A new tab joins them, and one that a person closes stays closed.
+	await again({ action: "new", url: `${url}four` });
+	await again({ action: "close", tab: before.tabs[0].id });
+	await next.close();
+	const last = (await run({ action: "tabs" })).result as BrowserState;
+	assert.deepEqual(
+		last.tabs.map((tab) => new URL(tab.url).pathname),
+		["/two", "/three", "/four"],
+	);
+	assert.equal(await evaluate("location.pathname"), "/four");
+	assert.equal((await human({ action: "state" })).state!.closed, undefined);
+});
+
+test("an idle browser says how many tabs it closed with, and listing them reopens them without a takeover", async (t) => {
+	const { url, run, human, state } = await fixture(t, 5000);
+	await run({ action: "navigate", url });
+	const closed = await until(state, (s) => s.tabs.length === 0);
+	assert.equal(closed.closed, 1);
+	await human({ action: "tabs" });
+	const reopened = await until(state, (s) => !!s.frame && s.tabs[0]?.title === "Browser test");
+	assert.equal(reopened.tabs[0].url, url);
+	assert.equal(reopened.control, "idle");
+});
+
+test("tabs survive Chromium dying, and a server that is not running yet", async (t) => {
+	const { url, run, state, evaluate, server, engine } = await fixture(t);
+	await run({ action: "navigate", url });
+	await until(state, (s) => !!s.frame);
+	await delay(1000);
+	const session = await (engine as unknown as Inside).projects.get("project")!.context;
+	const page = session.pages()[0];
+	const crash = await session.newCDPSession(page);
+	const gone = new Promise((done) => session.once("close", done));
+	await crash.send("Browser.close" as "Page.enable").catch(() => {});
+	await gone;
+	assert.equal((await until(state, (s) => s.tabs.length === 0)).closed, 1);
+	const { port } = new URL(url);
+	server.closeAllConnections();
+	await new Promise((done) => server.close(done));
+	await run({ action: "tabs" });
+	const failed = await until(state, (s) => !!s.tabs[0]?.failed);
+	assert.equal(failed.tabs[0].failed, url);
+	// Still there after another restart, now that the server is back.
+	await engine.close();
+	await new Promise<void>((done) => server.listen(Number(port), "127.0.0.1", done));
+	assert.equal(await evaluate("document.title"), "Browser test");
+});
+
+test("a damaged file of tabs opens an empty browser", async (t) => {
+	const { run, root, url, engine, start } = await fixture(t);
+	await run({ action: "navigate", url });
+	await run({ action: "tabs" });
+	await engine.close();
+	const [file] = (await readdir(join(root, "profiles"))).filter((name) => name.endsWith(".tabs.json"));
+	const path = join(root, "profiles", file);
+	assert.match(await readFile(path, "utf8"), /Browser test/);
+	await writeFile(path, '[{"conversation":"main","tabs":[{"url":5}]}]');
+	const next = start();
+	const scope = { folder: root, conversation: "main", project: "project", agent: true };
+	const { tabs } = (await next.run(scope, { action: "tabs" })).result as BrowserState;
+	assert.deepEqual(
+		tabs.map((tab) => tab.url),
+		["about:blank"],
+	);
+});
+
 test("takeover blocks all project agents, interrupts pending actions and discards private diagnostics on resume", async (t) => {
 	const { url, run, human, state, evaluate } = await fixture(t);
 	await run({ action: "navigate", url });
@@ -211,5 +313,5 @@ test("pane polling does not keep an idle profile alive or release takeover", asy
 	await assert.rejects(run({ action: "new" }), /human control/);
 	await human({ action: "resume" });
 	await run({ action: "new" });
-	assert.equal((await state()).tabs.length, 1);
+	assert.equal((await state()).tabs.length, 2);
 });

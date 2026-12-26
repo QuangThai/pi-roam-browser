@@ -201,6 +201,12 @@
 	text-align: center;
 	text-wrap: balance;
 }
+/* The button above the servers. */
+.reopen {
+	flex-basis: 100%;
+	display: flex;
+	justify-content: center;
+}
 .servers {
 	display: flex;
 	flex-direction: column;

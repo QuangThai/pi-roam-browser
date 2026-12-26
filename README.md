@@ -45,7 +45,7 @@ Drag the divider to change the page's actual viewport. Click the dimensions in t
 
 ## Before you sign in
 
-**Use test accounts.** Conversations have separate tabs but share a project's sign-ins and site storage. The conversation picker switches between the main agent and its subagents. A session without a project has its own profile. After 30 minutes without interaction Chromium closes, discarding tabs but keeping site data in `quangthai.browser/` under Pi's data directory.
+**Use test accounts.** Conversations have separate tabs but share a project's sign-ins and site storage. The conversation picker switches between the main agent and its subagents. A session without a project has its own profile. After 30 minutes without interaction Chromium closes. Its tabs reopen at the next action, or with **Reopen** in the empty pane, and after Pi Roam restarts. Each loads again once you look at it, without its history, scroll position or unsent forms. Tab addresses and site data stay in `quangthai.browser/` under Pi's data directory.
 
 **Check the whole screen before sending.** Each comment includes a full viewport JPEG, the URL, coordinates and available DOM and style details. Previously sent messages can be seen if you share the session later.
 

@@ -34,6 +34,7 @@ The npm package’s [trusted publisher](https://docs.npmjs.com/trusted-publisher
 - `test/shots.ts`: `npm run shots` pictures the pane, light and dark, into `shots/`. Add `-- --theme <folder>` to load a theme plugin.
 - `access.ts` and `server.ts`: caller authorization and the server-side entry point.
 - `engine.ts` and `browser-page.ts`: profile lifetime, tab isolation, takeover and Playwright actions.
+- `saved-tabs.ts`: the file the open tabs are kept in.
 - `protocol.ts`, `contract.ts` and `worker.ts`: command schemas and agent tools.
 
 Keep pull requests focused. Describe the behavior someone can reproduce, cover it with a regression test when practical, and include the checks you ran. Use synthetic data for screenshots and remove local paths, private URLs and sign-in information. Changes to user-facing behavior belong in the README and the unreleased section of the changelog.

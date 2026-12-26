@@ -14,6 +14,7 @@
 
 - Right click an element to ask Pi about it, have it fixed, comment on it or inspect it. Pi gets the browser back when the question is sent. Hold Shift for the page's own right click.
 - Keyboard shortcuts for the address, reloading, going back and forward, and tabs. They work inside the pane and can be changed in Pi's keyboard shortcuts.
+- Tabs reopen after Chromium closes or Pi Roam restarts, with their fixed sizes. Close a tab to have it stay closed.
 - Hard reload, in the **•••** menu and for agents (`reload` with `hard`), fetches everything again instead of using the cache.
 - An empty tab lists the development servers running on the device, by title and port.
 - Send console messages, errors or requests to Pi, comment on the whole view, open the page in your own browser and show it full screen.

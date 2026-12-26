@@ -25,6 +25,8 @@ An annotation sends a screenshot of the **entire viewport**, not just the select
 
 **Send to Pi** in Developer tools puts up to 50 console messages, errors or request URLs in the transcript. While you have control that includes entries from your own browsing, which are otherwise discarded when you resume. Read them first.
 
+Open tabs are saved so that they can reopen: each one's full address, including anything secret in it, and its title, in plain text beside the browser profile. Closing a tab removes it from that file. A reopened page loads again with your sign-ins, as after a reload.
+
 **Ask Pi about this** and **Fix this** send one annotation, with the same screenshot. They resume Pi only if it was not paused when you opened them.
 
 While an empty tab shows, the server requests the front page of a fixed list of local development ports every three seconds. Only the owner's pane can ask for this, not an agent.

@@ -394,3 +394,37 @@ it("offers a hard reload with its keys in the menu", async () => {
 	await page.user.click(item);
 	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "reload", hard: true }));
 });
+
+it("offers the tabs of a closed browser again, without taking over", async () => {
+	const sent: Command[] = [];
+	let open = false;
+	page.render(
+		<BrowserPane
+			run={async (command) => {
+				if (command.action === "state")
+					return {
+						state: open
+							? initial
+							: { ...initial, tabs: [], active: "", frame: undefined, closed: 2, control: "idle" },
+					};
+				if (command.action === "servers") return { servers: [] };
+				sent.push(command);
+				open = true;
+				return {};
+			}}
+			send={async () => {}}
+		/>,
+	);
+	await click("Reopen 2 tabs");
+	await page.screen.findByAltText("Browser page");
+	assert.deepEqual(sent, [{ action: "tabs" }]);
+});
+
+it("shows the address of a reopened page that could not be loaded", async () => {
+	const { state } = await render();
+	state.tabs = [
+		{ id: "1", title: "localhost", url: "chrome-error://chromewebdata/", failed: "http://localhost:4000/" },
+	];
+	const address = page.screen.getByLabelText<HTMLInputElement>("Address");
+	await waitFor(() => assert.equal(address.value, "localhost:4000"));
+});
