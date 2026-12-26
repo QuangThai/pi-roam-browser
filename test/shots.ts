@@ -41,7 +41,7 @@ const server = await testServer(
 );
 const browser = await chromium.launch({ channel: "chromium" });
 try {
-	const { token, path } = await session(server, url);
+	const { token, path } = await session(server, url, true);
 	const origin = `http://127.0.0.1:${server.port}`;
 	const page = await browser.newPage({
 		viewport: { width: 1360, height: 820 },
@@ -53,6 +53,14 @@ try {
 	await page.getByRole("button", { name: "Send", exact: true }).click();
 	await page.getByText("Navigation complete", { exact: true }).waitFor();
 	await page.getByRole("img", { name: "Browser page" }).waitFor();
+	await page.waitForTimeout(800);
+	await page.getByRole("textbox", { name: "Message", exact: true }).fill("Click Explore routes");
+	await page.getByRole("button", { name: "Send", exact: true }).click();
+	const click = page.locator('[data-pi-action="click"] svg');
+	await click.waitFor();
+	await page.waitForTimeout(140);
+	await page.locator("[data-browser-pane]").screenshot({ path: join(out, `${values.name}-click.png`) });
+	await page.getByText("Clicked explore", { exact: true }).waitFor();
 	await shots(page);
 	if (server.errors.length || server.pageErrors.length) console.error(server.errors, server.pageErrors);
 } finally {

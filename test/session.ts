@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 
 // Only the model is scripted. Its calls go through code mode, the session worker and the plugin's server facet.
-export async function session(server: TestServer, url: string) {
+export async function session(server: TestServer, url: string, demoClick = false) {
 	const user = await owner(server, context);
 	const by = { kind: "person", person: user.person } as const;
 	const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -30,6 +30,14 @@ export async function session(server: TestServer, url: string) {
 					code: `return await tools.quangthai__browser__tools__navigate({url:${JSON.stringify(url)}})`,
 				}),
 				"Navigation complete",
+				...(demoClick
+					? [
+							callAnswer("codemode", {
+								code: 'return await tools.quangthai__browser__tools__click({selector:"#explore"})',
+							}),
+							"Clicked explore",
+						]
+					: []),
 				evaluate,
 				"First attempt complete",
 				evaluate,

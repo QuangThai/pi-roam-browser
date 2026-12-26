@@ -610,3 +610,76 @@
 	height: 14px;
 	flex: none;
 }
+
+/* The viewer draws these over the scaled JPEG. Captures and hit testing stay untouched. */
+.agentOverlay {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	color: var(--accent);
+	user-select: none;
+}
+.agentTarget {
+	position: absolute;
+	border-radius: var(--radius);
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+	background: color-mix(in srgb, currentColor 10%, transparent);
+	box-shadow: 0 0 0 5px rgb(255 255 255 / 40%);
+}
+.agentPointer {
+	position: absolute;
+	width: 0;
+	height: 0;
+	transition:
+		left 95ms ease-out,
+		top 95ms ease-out;
+}
+.agentPointer svg {
+	position: absolute;
+	filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
+}
+.agentPointer b {
+	position: absolute;
+	top: 17px;
+	left: 14px;
+	padding: 2px 7px;
+	background: var(--accent);
+	color: var(--semantic-color-text-on-primary-fill-information, white);
+	border-radius: 3px 8px 8px;
+	font-size: 11px;
+	line-height: 15px;
+	box-shadow: 0 1px 4px rgb(0 0 0 / 24%);
+}
+.agentPointer b[data-left="true"] {
+	left: -32px;
+}
+.agentPointer b[data-above="true"] {
+	top: -22px;
+}
+.ripple {
+	position: absolute;
+	inset: -15px;
+	border: 2px solid currentColor;
+	border-radius: 50%;
+	animation: agentClick 550ms ease-out both;
+}
+@keyframes agentClick {
+	from {
+		transform: scale(0.32);
+		opacity: 1;
+	}
+	to {
+		transform: scale(1.65);
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.agentPointer {
+		transition: none;
+	}
+	.ripple {
+		animation: none;
+		opacity: 0.7;
+	}
+}

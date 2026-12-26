@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { BrowserContext, CDPSession, chromium, Page } from "playwright";
+import { AgentFeedback } from "./agent-feedback.ts";
 import { diagnostics, pageAction } from "./browser-page.ts";
 import type { BrowserState, Command, Point, Reply, Scope, Viewport } from "./protocol.ts";
 import { isWebPage, type SavedTab, SavedTabs } from "./saved-tabs.ts";
@@ -27,6 +28,7 @@ async function pageIcon() {
 
 class Tab {
 	readonly id: string;
+	readonly feedback = new AgentFeedback();
 	readonly page: Page;
 	readonly logs: ReturnType<typeof diagnostics>;
 	session?: Promise<CDPSession>;
@@ -59,6 +61,7 @@ class Tab {
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
+			this.feedback.clearTarget();
 			this.arriving = false;
 			this.nextTitle = 0;
 
@@ -141,6 +144,7 @@ class Tab {
 			throw new Error("Viewport dimensions must be integers between 100 and 4096");
 		const current = this.page.viewportSize();
 		if (current?.width === width && current.height === height) return;
+		this.feedback.clearTarget();
 		// The previous JPEG and scroll offset belong to the old coordinate space.
 		this.frame = undefined;
 		this.scroll = undefined;
@@ -179,6 +183,8 @@ class Tab {
 				return;
 			}
 			this.frame = data;
+			if (this.scroll && (this.scroll.x !== metadata.scrollOffsetX || this.scroll.y !== metadata.scrollOffsetY))
+				this.feedback.clearTarget();
 			this.scroll = { x: metadata.scrollOffsetX, y: metadata.scrollOffsetY };
 			this.revision = ++revision;
 		});
@@ -285,6 +291,7 @@ class Project {
 
 	private track(group: Group, page: Page, saved?: SavedTab) {
 		const tab = new Tab(page, () => this.access.signal.aborted, this.changed, saved);
+		group.active?.feedback.clear();
 		group.tabs.push(tab);
 		group.active = tab;
 		this.changed();
@@ -352,6 +359,7 @@ class Project {
 		return {
 			tabs,
 			active: active?.id ?? "",
+			activity: watch && !this.access.signal.aborted ? active?.feedback.current() : undefined,
 			fitPane: active?.fitPane ?? true,
 			viewport: active?.page.viewportSize() ?? viewport,
 			control: this.access.signal.aborted ? "human" : group.agents ? "agent" : "idle",
@@ -387,8 +395,10 @@ class Project {
 			}
 			return {};
 		}
-		if (!agent && !poll && action !== "tabs")
+		if (!agent && !poll && action !== "tabs" && !this.access.signal.aborted) {
+			for (const group of this.groups.values()) for (const tab of group.tabs) tab.feedback.clear();
 			this.access.abort(new Error("Browser under human control. Wait for the owner to resume."));
+		}
 		if (action === "takeover") return {};
 		const group: Group = this.groups.get(conversation) ?? { tabs: [], agents: 0 };
 		if (this.expired && poll) {
@@ -440,7 +450,10 @@ class Project {
 			const tab = group.tabs.find((tab) => tab.id === command.tab);
 			if (!tab) throw new Error("Tab not found in this conversation");
 			if (command.action === "close") await tab.page.close();
-			else group.active = tab;
+			else {
+				group.active?.feedback.clear();
+				group.active = tab;
+			}
 			this.changed();
 			return { result: await this.state(group) };
 		}
@@ -460,7 +473,8 @@ class Project {
 		}
 		if (command.action === "navigate") tab.skip();
 		else await unlessAborted(tab.load(), signal);
-		return pageAction(tab.page, command, folder, signal);
+		const execute = () => pageAction(tab.page, command, folder, signal);
+		return signal ? tab.feedback.perform(tab.page, command, execute) : execute();
 	}
 }
 

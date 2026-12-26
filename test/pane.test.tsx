@@ -482,3 +482,27 @@ it("closes only the tabs to the right of the context menu target", async () => {
 		),
 	);
 });
+
+it("positions the Pi cursor and highlight relative to the scaled page and hides them on takeover", async () => {
+	const { state, commands } = await render();
+	state.control = "idle";
+	state.activity = {
+		id: 1,
+		kind: "click",
+		point: { x: 400, y: 100 },
+		region: { x: 320, y: 80, width: 160, height: 40 },
+		done: true,
+	};
+	await page.screen.findByText("Pi clicked");
+	const overlay = document.querySelector('[data-pi-action="click"]')!;
+	const target = overlay.firstElementChild as HTMLElement;
+	const pointer = overlay.lastElementChild as HTMLElement;
+	assert.equal(target.style.width, "20%");
+	assert.equal(pointer.style.left, "50%");
+	assert.equal(pointer.style.top, "25%");
+	assert.ok(pointer.querySelector("span"));
+	await click("Take over");
+	await page.screen.findByText("You have control");
+	assert.equal(document.querySelector("[data-pi-action]"), null);
+	assert.deepEqual(commands, [{ action: "takeover" }]);
+});

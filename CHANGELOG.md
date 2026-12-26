@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Follow Pi's latest action in the status line and see its pointer, target and clicks on the live preview. Take over dismisses the overlay.
+
 - Drag tabs to reorder, middle-click to close, and use the tab menu to duplicate or close groups. Alt+Shift+T reopens a closed URL.
 - The address bar suggests open tabs, dev servers and recent addresses. The pane shows available page icons.
 - A still page polls at 4 Hz after 1.2 seconds, returning to 15 Hz on activity. Page titles refresh independently of the frame rate.

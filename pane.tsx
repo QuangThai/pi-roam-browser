@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readableError } from "./address.ts";
+import { AgentOverlay, activityLabel } from "./agent-overlay.tsx";
 import { Comments, type Note, Pin } from "./comments.tsx";
 import { IconAction, PopupContainer } from "./controls.tsx";
 import { type DevTool, DevTools } from "./devtools.tsx";
@@ -57,6 +58,8 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const [scale, setScale] = useState(1);
 	const { fullscreen, toggleFullscreen } = useFullscreen(pane);
 	const control = useControl(state);
+	const activity = state?.control === "human" ? undefined : state?.activity;
+	const status = activity ? activityLabel(activity) : words[control];
 	useKeptFocus(pane);
 	const typeNext = useRef(false);
 	const serial = useRef(0);
@@ -257,6 +260,9 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 											tab?.url === "about:blank" && control !== "agent" && !annotating ? start : undefined
 										}
 									>
+										{activity && !annotating && tool !== "elements" && (
+											<AgentOverlay activity={activity} viewport={state.viewport} />
+										)}
 										{annotating &&
 											pins.map((note, i) => (
 												<Pin
@@ -307,9 +313,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 								/>
 							)}
 							<div className={styles.status} data-browser-status="" data-control={control}>
-								<output title={control === "human" ? "Pi's browser tools are paused" : undefined}>
-									{words[control]}
-								</output>
+								<output title={control === "human" ? "Pi's browser tools are paused" : status}>{status}</output>
 								{control === "human" ? (
 									<Button
 										density="compact"
@@ -399,7 +403,7 @@ function useControl(state: BrowserState | undefined): BrowserState["control"] {
 			return () => clearTimeout(timer);
 		}
 	}, [control]);
-	return control === "idle" && recent ? "agent" : control;
+	return control === "idle" && (recent || state?.activity) ? "agent" : control;
 }
 
 function useFullscreen(pane: React.RefObject<HTMLElement | null>) {

@@ -76,7 +76,30 @@ export const Command = union([
 	obj({ action: lit("download"), ...parameters.download }),
 ]);
 export type Command = Static<typeof Command>;
+/** Visual feedback for the viewer only. Never include selectors, keys or input values. */
+export type AgentActivity = {
+	id: number;
+	kind:
+		| "move"
+		| "click"
+		| "press"
+		| "release"
+		| "type"
+		| "scroll"
+		| "navigate"
+		| "inspect"
+		| "read"
+		| "capture"
+		| "key"
+		| "upload"
+		| "download"
+		| "evaluate";
+	done: boolean;
+	point?: Point;
+	region?: Region;
+};
 export type BrowserState = {
+	activity?: AgentActivity;
 	scroll?: Point;
 	/** `failed` is the address of a page that could not be loaded. */
 	tabs: { id: string; title: string; url: string; failed?: string; icon?: string }[];
