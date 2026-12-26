@@ -146,6 +146,30 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await page.getByRole("button", { name: "Fit pane" }).click();
 		await responsive.click();
 		await waitForFit(page);
+
+		// Mirror Pi 1.11 terminal markup without starting a platform-specific shell in CI.
+		// One URL across a colour change and a soft wrap, after unrelated text.
+		await page
+			.locator("[data-coding-session]")
+			.first()
+			.evaluate((frame, url) => {
+				const terminal = document.createElement("div");
+				terminal.dataset.terminalScreen = "";
+				terminal.style.cssText = "position:fixed;top:100px;left:100px;z-index:99999;background:white";
+				terminal.innerHTML =
+					"<div><div data-wrapped><span>Local: </span><span></span></div><div><span>/probe</span></div></div>";
+				terminal.querySelectorAll("span")[1].textContent = url;
+				frame.append(terminal);
+			}, url);
+
+		const target = page.locator("[data-terminal-screen] span").filter({ hasText: "/probe" });
+		await target.click();
+		await target.click({ modifiers: ["Control"] });
+		await page.waitForFunction(() =>
+			document.querySelector<HTMLInputElement>('input[aria-label="Address"]')?.value.includes("/probe"),
+		);
+		assert.equal(probes, 3);
+		assert.equal(browser.contexts()[0].pages().length, 1);
 		assert.deepEqual(server.errors, []);
 		assert.deepEqual(server.pageErrors, []);
 	} finally {

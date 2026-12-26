@@ -19,15 +19,20 @@ import styles from "./pane.module.css";
 import type { Annotation, BrowserState, Command, Point } from "./protocol.ts";
 import { Screen } from "./screen.tsx";
 import { Empty, Start } from "./start.tsx";
+import { useTerminalLinks } from "./terminal-links.tsx";
 import { type Run, useBrowser } from "./use-browser.ts";
 import { Viewport } from "./viewport.tsx";
 
-type BrowserProps = { run: Run; send: (annotations: Annotation[], message: string) => Promise<void> };
+type BrowserProps = {
+	conversation?: string;
+	run: Run;
+	send: (annotations: Annotation[], message: string) => Promise<void>;
+};
 type Tool = "annotate" | "files" | DevTool;
 
 const words = { human: "You have control", agent: "Pi is browsing", idle: "Ready" };
 
-export function BrowserPane({ run, send }: BrowserProps) {
+export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const {
 		pane,
 		pendingSize,
@@ -41,6 +46,7 @@ export function BrowserPane({ run, send }: BrowserProps) {
 		setError,
 		connectionError,
 	} = useBrowser(run);
+	useTerminalLinks(pane, conversation, !!state, act);
 	const [tool, setTool] = useState<Tool>();
 	const [element, setElement] = useState<{ tab: string; text: string }>();
 	const [notes, setNotes] = useState<Note[]>([]);

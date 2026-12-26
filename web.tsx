@@ -28,6 +28,7 @@ import { BrowserPane } from "./pane.tsx";
 import { browserPlugin } from "./plugin.ts";
 import type { Annotation, Command, Reply } from "./protocol.ts";
 import { shortcuts } from "./shortcuts.ts";
+import { TerminalLinks } from "./terminal-links.tsx";
 
 const token = plugin(browserPlugin.name).sidePart<ConversationKey | undefined>("pane");
 const labels = Object.fromEntries(
@@ -43,6 +44,7 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: PublicIcon,
 			component: BrowserView,
+			commands: TerminalLinks,
 			keepMounted: true,
 			route: {
 				parse: (segments) => {
@@ -127,7 +129,7 @@ function Connected({ session, conversation }: { session: SessionId; conversation
 	return (
 		<>
 			{Attacher && <Attacher where={where} report={setUpload} />}
-			<BrowserPane run={run} send={send} />
+			<BrowserPane conversation={conversation} run={run} send={send} />
 		</>
 	);
 }

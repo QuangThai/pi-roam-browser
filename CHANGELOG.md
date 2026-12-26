@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Ctrl+click (Cmd+click on Mac) a localhost URL in Terminals to open it in a new Browser tab.
 - This fork is `quangthai.browser`, so its tools, settings and browser profiles are separate from the original's.
 - The pane has one toolbar and a status line. Tabs take a row only when there are two or more.
 - The page's size, presets and zoom open from the dimensions in the status line.
