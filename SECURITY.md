@@ -4,6 +4,10 @@ The mounted pane keeps up to 20 recent addresses without credentials, query or f
 
 The viewer's activity cue contains an action kind, sequence number, completion flag and optional geometry. It excludes selectors, keys, input values, page text and file names. Cues are transient and never drawn into Chromium or screenshots. The underlying page can still display sensitive information.
 
+Chat links open only on a user gesture. Local addresses resolve on the Pi Roam host. Check the destination before opening a link in a signed-in browser profile.
+
+The PNG capture command is owner-only. The viewer receives the whole viewport before cropping a region locally. Only the selected crop is attached when sending a region. Check the preview for sensitive content, including offscreen content in full-page captures. Saving and copying send the image to the viewer's device. Send to Chat submits it to the conversation.
+
 ## Report privately
 
 [Report a vulnerability on GitHub](https://github.com/rolandkakonyi/pi-roam-browser/security/advisories/new) rather than opening a public issue. Include the Pi Roam and plugin versions, OS, expected boundary, what happened, and a minimal example using a local fixture or test account.

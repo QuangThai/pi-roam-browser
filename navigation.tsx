@@ -159,6 +159,7 @@ type ToolbarProps = {
 	annotating: boolean;
 	comments: number;
 	onAnnotate: () => void;
+	onCapture?: () => void;
 	onCommentPage: () => void;
 	onFiles: () => void;
 	onDeveloperTools: () => void;
@@ -392,6 +393,7 @@ function Address({
 }
 
 function More({
+	onCapture,
 	reopen,
 	url,
 	onHardReload,
@@ -399,7 +401,10 @@ function More({
 	onFiles,
 	onDeveloperTools,
 	onFullscreen,
-}: Pick<ToolbarProps, "reopen" | "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen"> & {
+}: Pick<
+	ToolbarProps,
+	"reopen" | "onCapture" | "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen"
+> & {
 	onHardReload: (() => void) | undefined;
 }) {
 	const reopenKeys = useCommandKeys(shortcuts.reopenTab);
@@ -440,6 +445,9 @@ function More({
 							</Menu.Item>
 						)}
 						<Menu.Separator />
+						<Menu.Item icon={<ImageIcon />} disabled={!onCapture} onClick={onCapture}>
+							Take screenshot
+						</Menu.Item>
 						<Menu.Item icon={<ImageIcon />} disabled={url === undefined} onClick={onCommentPage}>
 							Comment on the whole view
 						</Menu.Item>

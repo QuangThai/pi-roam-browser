@@ -372,7 +372,7 @@ class Project {
 	async run(scope: Scope, command: Command): Promise<Reply> {
 		const { agent, conversation } = scope;
 		const { action } = command;
-		if (agent && ["state", "takeover", "resume", "install", "servers", "fit", "moveTab"].includes(action))
+		if (agent && ["state", "takeover", "resume", "install", "servers", "fit", "moveTab", "capture"].includes(action))
 			throw new Error("This action is reserved for the browser owner");
 		if (this.closing) await this.closing;
 		const signal = agent ? this.access.signal : undefined;
@@ -459,6 +459,8 @@ class Project {
 		}
 		const tab = group.active;
 		if (!tab) throw new Error("Open a new browser tab first");
+		if (command.action === "capture" && command.tab !== tab.id)
+			throw new Error("The selected tab changed. Try again.");
 		if (command.action === "diagnostics") return { result: tab.logs.read(command.panel) };
 		if (command.action === "fit") {
 			tab.fitPane = true;

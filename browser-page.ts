@@ -177,6 +177,39 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 			break;
 		case "evaluate":
 			return { result: await page.evaluate(command.script) };
+		case "capture": {
+			// Bound the actual capture rectangle even if the page keeps growing.
+			const size = command.full
+				? await page.evaluate(() => ({
+						width: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0, innerWidth),
+						height: Math.max(
+							document.documentElement.scrollHeight,
+							document.body?.scrollHeight ?? 0,
+							innerHeight,
+						),
+					}))
+				: page.viewportSize()!;
+			const { width, height } = size;
+			if (
+				!Number.isSafeInteger(width) ||
+				!Number.isSafeInteger(height) ||
+				width < 1 ||
+				height < 1 ||
+				width > 32768 ||
+				height > 32768 ||
+				width * height > 24_000_000
+			)
+				throw new Error("Page too large to capture. Try the viewport or a region.");
+			const image = await page.screenshot({
+				type: "png",
+				scale: "css",
+				fullPage: command.full,
+				clip: command.full ? { x: 0, y: 0, width, height } : undefined,
+				timeout: 15000,
+			});
+			if (image.length > 8 * 1024 * 1024) throw new Error("Screenshot exceeds 8 MB. Try a smaller viewport.");
+			return { png: image.toString("base64") };
+		}
 		case "screenshot":
 			return { screenshot: await capture(page, signal) };
 		case "read":

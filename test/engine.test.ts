@@ -384,3 +384,22 @@ test("agent cues are transient, tab scoped and never echo input or selectors", a
 	await run({ action: "navigate", url });
 	await until(state, (s) => !s.activity);
 });
+
+test("only the owner can capture a PNG of the current viewport or full document", async (t) => {
+	const { state, run, human, url } = await fixture(t);
+	await run({ action: "navigate", url });
+	await run({ action: "resize", width: 375, height: 720 });
+	const tab = (await state()).active;
+	const capture = { action: "capture", tab, full: false } as const;
+	await assert.rejects(run(capture), /owner/);
+	await assert.rejects(human({ ...capture, tab: "stale" }), /changed/);
+	const viewport = Buffer.from((await human(capture)).png!, "base64");
+	assert.equal(viewport.toString("ascii", 1, 4), "PNG");
+	assert.equal(viewport.readUInt32BE(16), 375);
+	assert.equal(viewport.readUInt32BE(20), 720);
+	const full = Buffer.from((await human({ ...capture, full: true })).png!, "base64");
+	assert.ok(full.readUInt32BE(20) >= 2500);
+	assert.deepEqual((await state()).viewport, { width: 375, height: 720 });
+	await human({ action: "evaluate", script: "document.body.style.height='50000px'" });
+	await assert.rejects(human({ ...capture, full: true }), /too large/);
+});

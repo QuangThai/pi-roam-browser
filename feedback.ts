@@ -2,6 +2,13 @@ import type { SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import type { Attach } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { Annotation } from "./protocol.ts";
 
+export async function screenshotParts(file: File, message: string, attach: Attach): Promise<SendPart[]> {
+	const upload = await attach.upload(file, () => {}, new AbortController().signal);
+	if (upload.kind === "failed")
+		throw new Error(typeof upload.why === "string" ? upload.why : "Could not attach the screenshot.");
+	return [message.trim() || "Please review this browser screenshot.", upload.mention];
+}
+
 /** Use the composer's own attachment uploader so screenshots arrive as image mentions, never base64 text. */
 export async function feedback(annotations: Annotation[], message: string, attach: Attach): Promise<SendPart[]> {
 	const parts: SendPart[] = [message.trim() || "Please address these browser comments."];

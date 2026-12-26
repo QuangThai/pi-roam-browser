@@ -139,6 +139,11 @@ async function shots(page: Page) {
 	await shoot("error");
 	await button("Trail planner").click();
 	await button("More browser actions").click();
+	await page.getByRole("menuitem", { name: "Take screenshot" }).click();
+	await page.getByRole("img", { name: "Screenshot preview" }).waitFor();
+	await shoot("capture");
+	await button("Close screenshot").click();
+	await button("More browser actions").click();
 	await page.getByRole("menuitem", { name: "Full screen" }).click();
 	await page.waitForTimeout(400);
 	await button("More browser actions").click();

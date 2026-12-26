@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Open local development URLs from chat links, code and tool output in a new Browser tab.
+- Preview a viewport, full document or selected region before copying, downloading or sending a PNG with a message.
+
 - Follow Pi's latest action in the status line and see its pointer, target and clicks on the live preview. Take over dismisses the overlay.
 
 - Drag tabs to reorder, middle-click to close, and use the tab menu to duplicate or close groups. Alt+Shift+T reopens a closed URL.

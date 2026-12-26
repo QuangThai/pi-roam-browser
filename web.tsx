@@ -22,7 +22,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useMemo, useState } from "react";
 import { BROWSER_SWITCHES, Browser, BrowserToolsKind } from "./contract.ts";
-import { feedback } from "./feedback.ts";
+import { feedback, screenshotParts } from "./feedback.ts";
 import { messages } from "./messages.ts";
 import { BrowserPane } from "./pane.tsx";
 import { browserPlugin } from "./plugin.ts";
@@ -111,16 +111,18 @@ function Connected({ session, conversation }: { session: SessionId; conversation
 		if (result.kind === "failed") throw new Error(result.error);
 		return JSON.parse(result.value);
 	}
-	async function send(annotations: Annotation[], message: string) {
+	async function send(annotations: Annotation[], message: string, file?: File) {
 		const channel = sender?.can.send;
 		if (!channel) throw new Error("You cannot send to this conversation.");
 		// Recheck the session before sharing captured content. A share may have changed since capture.
 		await run({ action: "state" });
 		let parts: SendPart[] = [message];
-		if (annotations.length) {
+		if (annotations.length || file) {
 			if (!Attacher || upload.kind !== "attach")
 				throw new Error(upload.kind === "none" ? upload.why : "File attachments are not available.");
-			parts = await feedback(annotations, message, upload.attach);
+			parts = file
+				? await screenshotParts(file, message, upload.attach)
+				: await feedback(annotations, message, upload.attach);
 		}
 		const result = await submit.run((ctx) => channel.submit({ parts, whenBusy: "steer", requestId: uuidv7() }, ctx));
 		if (result.kind !== "done")

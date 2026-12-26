@@ -1,6 +1,7 @@
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { SideCommandsProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
+import { bindChatLinks } from "./chat-links.ts";
 import { localLinks } from "./terminal-url.ts";
 import type { Act } from "./use-browser.ts";
 
@@ -79,16 +80,21 @@ export function TerminalLinks({ session, conversation, open }: SideCommandsProps
 			event.preventDefault();
 			event.stopPropagation();
 			clear();
-			pending.set(frame, { conversation, url: link.url });
+			visit(link.url);
+		};
+		const visit = (url: string) => {
+			pending.set(frame, { conversation, url });
 			show();
 			frame.dispatchEvent(new Event(changed));
 		};
+		const unbind = bindChatLinks(frame, conversation, visit);
 		frame.addEventListener("pointerdown", press, true);
 		frame.addEventListener("pointermove", move, true);
 		frame.addEventListener("pointerleave", clear);
 		window.addEventListener("keyup", clear);
 		return () => {
 			clear();
+			unbind();
 			pending.delete(frame);
 			frame.removeEventListener("pointerdown", press, true);
 			frame.removeEventListener("pointermove", move, true);

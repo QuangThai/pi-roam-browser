@@ -683,3 +683,106 @@
 		opacity: 0.7;
 	}
 }
+
+.capture {
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	padding: 0;
+	width: min(95%, 700px);
+	height: min(92%, 840px);
+	max-width: 100%;
+	max-height: 100%;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--semantic-color-background-canvas);
+	color: inherit;
+	font: inherit;
+	box-shadow: 0 10px 36px rgb(0 0 0 / 18%);
+}
+.capture[open] {
+	display: flex;
+	flex-direction: column;
+}
+.capture::backdrop {
+	background: rgb(0 0 0 / 25%);
+}
+.capture .panelHead,
+.captureActions {
+	flex-wrap: wrap;
+}
+.preview {
+	container-type: size;
+	display: flex;
+	flex: 1;
+	min-height: 90px;
+	overflow: auto;
+	background: var(--semantic-color-background-fill-secondary);
+	padding: 12px;
+}
+.paper {
+	position: relative;
+	margin: auto;
+	max-width: 100%;
+	max-height: 100%;
+}
+.paper img {
+	display: block;
+	max-width: 100cqw;
+	max-height: 100cqh;
+	user-select: none;
+}
+.paper img[data-selecting="true"] {
+	cursor: crosshair;
+	touch-action: none;
+}
+.preview[data-full="true"] .paper {
+	width: 100%;
+	max-height: none;
+}
+.preview[data-full="true"] img {
+	width: 100%;
+	max-width: 100%;
+	max-height: none;
+}
+.captureFoot {
+	display: grid;
+	gap: 8px;
+	padding: 10px;
+}
+.captureFoot textarea {
+	background: var(--semantic-color-background-fill-secondary);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 8px;
+	resize: vertical;
+	min-width: 0;
+	color: inherit;
+	font: inherit;
+}
+.captureFoot output {
+	color: var(--muted);
+}
+.captureFoot [role="alert"] {
+	overflow-wrap: anywhere;
+}
+.captureActions {
+	display: flex;
+	gap: 6px;
+}
+.openBrowser {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	padding: 5px 9px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-information);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+	box-shadow: 0 2px 9px rgb(0 0 0 / 15%);
+}
+.openBrowser:hover {
+	text-decoration: underline;
+}

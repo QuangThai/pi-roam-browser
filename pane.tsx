@@ -11,6 +11,7 @@ import {
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readableError } from "./address.ts";
 import { AgentOverlay, activityLabel } from "./agent-overlay.tsx";
+import { Capture } from "./capture.tsx";
 import { Comments, type Note, Pin } from "./comments.tsx";
 import { IconAction, PopupContainer } from "./controls.tsx";
 import { type DevTool, DevTools } from "./devtools.tsx";
@@ -27,7 +28,7 @@ import { Viewport } from "./viewport.tsx";
 type BrowserProps = {
 	conversation?: string;
 	run: Run;
-	send: (annotations: Annotation[], message: string) => Promise<void>;
+	send: (annotations: Annotation[], message: string, file?: File) => Promise<void>;
 };
 type Tool = "annotate" | "files" | DevTool;
 
@@ -48,6 +49,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		connectionError,
 	} = useBrowser(run);
 	useTerminalLinks(pane, conversation, !!state, act);
+	const [capture, setCapture] = useState<string>();
 	const [tool, setTool] = useState<Tool>();
 	const [element, setElement] = useState<{ tab: string; text: string }>();
 	const [notes, setNotes] = useState<Note[]>([]);
@@ -66,6 +68,9 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const annotating = tool === "annotate";
 	const dev = tool === undefined || tool === "annotate" || tool === "files" ? undefined : tool;
 	const active = state?.active ?? "";
+	useEffect(() => {
+		if (capture && capture !== active) setCapture(undefined);
+	}, [capture, active]);
 	const tab = state?.tabs.find((t) => t.id === active);
 	const [visited, setVisited] = useState<{ tab: string; url: string }>();
 
@@ -196,6 +201,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 						<>
 							<Tabs state={state} act={manage} onNewTab={newTab} />
 							<Toolbar
+								onCapture={state.active && state.frame ? () => setCapture(state.active) : undefined}
 								run={run}
 								reopen={reopen}
 								state={state}
@@ -310,6 +316,15 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									}}
 									onDelete={(note) => setNotes(notes.filter((item) => item !== note))}
 									onSend={() => void submit()}
+								/>
+							)}
+							{capture && capture === active && (
+								<Capture
+									key={active}
+									tab={active}
+									run={run}
+									send={(file, text) => send([], text, file)}
+									close={() => setCapture(undefined)}
 								/>
 							)}
 							<div className={styles.status} data-browser-status="" data-control={control}>

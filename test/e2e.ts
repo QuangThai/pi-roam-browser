@@ -182,6 +182,70 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await page.waitForFunction(() =>
 			document.querySelector<HTMLInputElement>('input[aria-label="Address"]')?.value.includes("/review"),
 		);
+		await ask(page, "Show links", "Local preview");
+		const link = transcript.getByRole("link", { name: "Local preview" });
+		await link.click();
+		await tabs.nth(2).waitFor();
+		await page.waitForFunction(() =>
+			document
+				.querySelector<HTMLInputElement>('input[aria-label="Address"]')
+				?.value.includes("/preview?q=test#section"),
+		);
+		await transcript.getByText(`${url}/plain`, { exact: true }).hover();
+		await page.getByRole("button", { name: "Open in Browser" }).click();
+		await tabs.nth(3).waitFor();
+		assert.equal(browser.contexts()[0].pages().length, 1);
+		await page.getByRole("button", { name: "More browser actions" }).click();
+		await page.getByRole("menuitem", { name: "Take screenshot" }).click();
+		const dialog = page.getByRole("dialog", { name: "Screenshot" });
+		const preview = dialog.getByRole("img", { name: "Screenshot preview" });
+		await preview.waitFor();
+		// Keep the OS clipboard untouched while checking the PNG passed to the Clipboard API.
+		await page.evaluate(() =>
+			Object.defineProperty(navigator, "clipboard", {
+				configurable: true,
+				value: {
+					async write(items: ClipboardItem[]) {
+						const png = await items[0].getType("image/png");
+						if (png.type !== "image/png" || png.size === 0) throw new Error("Empty clipboard image");
+					},
+				},
+			}),
+		);
+		await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+		await dialog.getByText("Copied to clipboard").waitFor();
+		const download = page.waitForEvent("download");
+		await dialog.getByRole("button", { name: "Save PNG" }).click();
+		const saved = await download;
+		assert.equal(saved.suggestedFilename(), "browser.png");
+		assert.equal(await saved.failure(), null);
+		await dialog.getByRole("button", { name: "Full page" }).click();
+		await preview.waitFor();
+		await dialog.getByRole("button", { name: "Region" }).click();
+		await dialog.getByText(/Drag over/).waitFor();
+		await preview.waitFor();
+		const original = await preview.evaluate(async (el: HTMLImageElement) => {
+			await el.decode();
+			return el.naturalWidth;
+		});
+		const box = await preview.boundingBox();
+		assert.ok(box);
+		await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.75);
+		await page.mouse.up();
+		await page.waitForFunction((width) => {
+			const image = document.querySelector<HTMLImageElement>('dialog img[alt="Screenshot preview"]');
+			return image && Math.abs(image.naturalWidth - width / 2) < 4;
+		}, original);
+		await dialog.getByRole("textbox", { name: "Screenshot message" }).fill("Review this crop");
+		await dialog.getByRole("button", { name: "Send to Chat" }).click();
+		await transcript.getByText("Screenshot received", { exact: true }).waitFor();
+		await transcript
+			.getByRole("article", { name: "You" })
+			.filter({ hasText: "Review this crop" })
+			.getByRole("button", { name: /browser.png/ })
+			.waitFor();
 		assert.deepEqual(server.errors, []);
 		assert.deepEqual(server.pageErrors, []);
 	} finally {
