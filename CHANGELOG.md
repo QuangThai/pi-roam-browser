@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Preview CSS from Elements, reset individual fields or the selection, and copy changed declarations. Apply via Pi sends the requested style changes and element context to the conversation.
+
 - Pin tabs, save project bookmarks and search or clear conversation history. Existing tab files are read on first use.
 - Choose a default viewport, zoom, history recording and tab restoration per project. Save named custom sizes or try the additional phone, tablet and laptop presets.
 

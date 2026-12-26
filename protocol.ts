@@ -66,7 +66,22 @@ export type Library = {
 	devices: Device[];
 	settings: Preferences;
 };
+const cssValue = opt(str({ min: 1, max: 128 }));
+const patch = obj({
+	"background-color": cssValue,
+	color: cssValue,
+	"font-size": cssValue,
+	"font-weight": cssValue,
+	"line-height": cssValue,
+	padding: cssValue,
+	margin: cssValue,
+	"border-radius": cssValue,
+	gap: cssValue,
+});
+export type StylePatch = Static<typeof patch>;
 export const Command = union([
+	obj({ action: lit("previewCSS"), ...tab, selection: tab.tab, patch }),
+	obj({ action: lit("resetCSS"), ...tab, selection: tab.tab }),
 	obj({ action: lit("library") }),
 	obj({ action: lit("bookmark"), url, title: str({ max: 300 }), remove: bool() }),
 	obj({ action: lit("forget"), url: opt(url) }),
@@ -142,6 +157,7 @@ export type BrowserState = {
 /** A development server on the device Pi Roam runs on. Its title is the page's own words. */
 export type LocalServer = { url: string; title: string };
 export type Inspection = {
+	selection?: string;
 	selector: string;
 	tag: string;
 	classes: string | null;
@@ -150,6 +166,7 @@ export type Inspection = {
 	scroll: Point;
 };
 export type Reply = {
+	preview?: { region: Region; scroll: Point };
 	library?: Library;
 	inspection?: Inspection;
 	png?: string;

@@ -47,6 +47,7 @@ export async function session(server: TestServer, url: string, demoClick = false
 				"Question answered",
 				`[Local preview](${url}/preview?q=test#section) and \`${url}/plain\``,
 				"Screenshot received",
+				"CSS request received",
 			],
 		},
 		context,

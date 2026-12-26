@@ -494,3 +494,40 @@ test("project library, per-conversation history, pins and preferences survive re
 	assert.deepEqual(last.devices, []);
 	assert.equal((await state()).tabs[0].url, "about:blank");
 });
+
+test("CSS previews stay on the selected DOM node, restore inline priorities and reject agent edits", async (t) => {
+	const { run, state, human, url, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	const tab = (await state()).active;
+	const original = "color: purple !important; padding: 1px 2px; border: 0";
+	await evaluate(`document.getElementById("button").setAttribute("style",${JSON.stringify(original)})`);
+	const inspect = { action: "inspect", x: 20, y: 20 } as const;
+	const select = async () => (await human(inspect)).inspection!.selection!;
+	const selection = await select();
+	const command = {
+		action: "previewCSS",
+		tab,
+		selection,
+		patch: { color: "red", padding: "6px 8px", "border-radius": "12px" },
+	} as const;
+	const check = async (script: string) => (await human({ action: "evaluate", script })).result;
+	await assert.rejects(run(command), /owner/);
+	await assert.rejects(human({ ...command, tab: "wrong" }), /again/);
+	await human(command);
+	assert.equal(await check('getComputedStyle(document.querySelector("#button")).color'), "rgb(255, 0, 0)");
+	await assert.rejects(human({ ...command, patch: { color: "green", padding: "nonsense" } }), /Invalid padding/);
+	assert.equal(await check('getComputedStyle(document.querySelector("#button")).color'), "rgb(255, 0, 0)");
+	await human({ ...command, patch: { "font-size": "16px" } });
+	assert.equal(await check('getComputedStyle(document.querySelector("#button")).color'), "rgb(128, 0, 128)");
+	await human({ action: "resetCSS", tab, selection });
+	const inline = 'document.querySelector("#button").getAttribute("style")';
+	assert.equal(await check(inline), original);
+	await human(command);
+	await human({ action: "resume" });
+	assert.equal(await evaluate(inline), original);
+	const second = await select();
+	await assert.rejects(human(command), /again/);
+	await check('document.querySelector("#button").outerHTML=document.querySelector("#button").outerHTML');
+	await assert.rejects(human({ ...command, selection: second }), /changed/);
+	assert.equal(await check(inline), original);
+});

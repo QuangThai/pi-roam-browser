@@ -2,9 +2,10 @@ import { Button } from "@earendil-works/elanor-react";
 import { CloseIcon, DeleteIcon } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { IconAction } from "./controls.tsx";
-import { copyText, Inspector, type Selection } from "./inspector.tsx";
+import { Inspector, type Selection } from "./inspector.tsx";
 import styles from "./pane.module.css";
-import type { Panel, Point } from "./protocol.ts";
+import type { Panel, Point, Reply } from "./protocol.ts";
+import { copyText } from "./style-utils.ts";
 import type { Run } from "./use-browser.ts";
 
 export type DevTool = Panel | "elements";
@@ -24,6 +25,7 @@ type DevToolsProps = {
 	run: Run;
 	/** What was found at the last point clicked in Elements. */
 	element: Selection | undefined;
+	onPreview: (id: string, box: Reply["preview"]) => void;
 	onAsk: (at: Point, selector: string) => void;
 	onTool: (tool: DevTool | undefined) => void;
 	onSend: (message: string) => Promise<boolean>;
@@ -57,7 +59,7 @@ function matchesFilter(tool: DevTool, entry: string, filter: string) {
 	return level(tool, entry) === filter;
 }
 
-export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk }: DevToolsProps) {
+export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, onPreview }: DevToolsProps) {
 	const list = useRef<HTMLDivElement>(null);
 	const [paused, setPaused] = useState(false);
 	const [query, setQuery] = useState("");
@@ -115,7 +117,10 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk }
 			{tool === "elements" ? (
 				element?.info ? (
 					<Inspector
-						key={element.info.selector}
+						key={element.info.selection ?? element.info.selector}
+						url={url}
+						onSend={onSend}
+						onPreview={onPreview}
 						element={element}
 						info={element.info}
 						tab={tab}

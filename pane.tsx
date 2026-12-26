@@ -19,7 +19,7 @@ import { Files } from "./files.tsx";
 import { LibraryDialog, type Section } from "./library-dialog.tsx";
 import { Tabs, Toolbar } from "./navigation.tsx";
 import styles from "./pane.module.css";
-import type { Annotation, BrowserState, Command, Inspection, Point } from "./protocol.ts";
+import type { Annotation, BrowserState, Command, Inspection, Point, Reply } from "./protocol.ts";
 import { bounds, Screen } from "./screen.tsx";
 import { Empty, Start } from "./start.tsx";
 import { useTerminalLinks } from "./terminal-links.tsx";
@@ -80,7 +80,9 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const tab = state?.tabs.find((t) => t.id === active);
 	const selected =
 		tool === "elements" && tab && element?.tab === tab.id && element.url === tab.url ? element : undefined;
-	const info = selected?.info;
+	const [preview, setPreview] = useState<{ id: string; box: Reply["preview"] }>();
+	const current = selected?.info;
+	const info = preview && preview.id === current?.selection && preview.box ? { ...current, ...preview.box } : current;
 	const visible =
 		info && state?.scroll
 			? {
@@ -93,6 +95,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		selected && visible && info
 			? {
 					...selected,
+					info,
 					at: { x: selected.at.x + visible.x - info.region.x, y: selected.at.y + visible.y - info.region.y },
 				}
 			: selected;
@@ -341,6 +344,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									run={run}
 									key={`${tab.id}:${dev}:${state.control === "human"}`}
 									element={target}
+									onPreview={(id, box) => setPreview({ id, box })}
 									onAsk={(at, selector) => ask(at, "", selector)}
 									onTool={open}
 									onSend={(text) => deliver([], text)}

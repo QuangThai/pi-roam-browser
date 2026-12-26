@@ -55,9 +55,22 @@ export function bindChatLinks(frame: HTMLElement, conversation: string, visit: (
 	button.className = styles.openBrowser;
 	button.textContent = "Open in Browser";
 	let url = "";
+	let source: PointerEvent | undefined;
+	function scrolled(event: Event) {
+		// A delayed scroll event can arrive after hover, even when the link hasn't moved.
+		if (
+			!source ||
+			!(event.target instanceof Element) ||
+			!(source.target instanceof Element) ||
+			!event.target.contains(source.target)
+		)
+			return;
+		if (hit(source, conversation)?.url !== url) leave();
+	}
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function hide() {
 		clearTimeout(timer);
+		source = undefined;
 		button.remove();
 		url = "";
 	}
@@ -77,6 +90,7 @@ export function bindChatLinks(frame: HTMLElement, conversation: string, visit: (
 		}
 		clearTimeout(timer);
 		if (link.url === url) return;
+		source = e;
 		url = link.url;
 		button.title = url;
 		frame.append(button);
@@ -97,12 +111,12 @@ export function bindChatLinks(frame: HTMLElement, conversation: string, visit: (
 	frame.addEventListener("click", click, true);
 	frame.addEventListener("pointermove", move);
 	frame.addEventListener("pointerleave", leave);
-	frame.addEventListener("scroll", hide, true);
+	frame.addEventListener("scroll", scrolled, true);
 	return () => {
 		hide();
 		frame.removeEventListener("click", click, true);
 		frame.removeEventListener("pointermove", move);
 		frame.removeEventListener("pointerleave", leave);
-		frame.removeEventListener("scroll", hide, true);
+		frame.removeEventListener("scroll", scrolled, true);
 	};
 }

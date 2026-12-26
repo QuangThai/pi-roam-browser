@@ -14,6 +14,8 @@ Only the owner can request the inspector's HTML export and clear a diagnostics p
 
 Filtering logs limits the entries sent by Send to Pi. Review the matching lines and current page URL for secrets before sending. Pausing the display does not stop collection.
 
+Live CSS is an owner-only action bound to one selected DOM node in the active tab. The page can observe temporary inline changes. Do not put secrets in CSS values. Apply via Pi sends the page origin and path, selector, classes, tag, geometry and CSS changes as untrusted data. It omits query strings, fragments, HTML, screenshots and form contents. Paths and selectors can still contain identifiers. A source change is an agent action subject to the conversation's permissions. The preview itself never writes project files.
+
 ## Report privately
 
 [Report a vulnerability on GitHub](https://github.com/rolandkakonyi/pi-roam-browser/security/advisories/new) rather than opening a public issue. Include the Pi Roam and plugin versions, OS, expected boundary, what happened, and a minimal example using a local fixture or test account.

@@ -191,7 +191,12 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 				.querySelector<HTMLInputElement>('input[aria-label="Address"]')
 				?.value.includes("/preview?q=test#section"),
 		);
-		await transcript.getByText(`${url}/plain`, { exact: true }).hover();
+		const plain = transcript.getByText(`${url}/plain`, { exact: true });
+		await plain.scrollIntoViewIfNeeded();
+		await plain.hover();
+		await page.getByRole("button", { name: "Open in Browser" }).waitFor();
+		// Scrolling a sibling pane must not dismiss the hovered transcript action.
+		await tabs.first().evaluate((el) => el.dispatchEvent(new Event("scroll")));
 		await page.getByRole("button", { name: "Open in Browser" }).click();
 		await tabs.nth(3).waitFor();
 		assert.equal(browser.contexts()[0].pages().length, 1);
@@ -266,6 +271,32 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await page.waitForFunction(() => document.body.dataset.copied?.includes("background-color: rgb(0, 170, 238)"));
 		await panel.getByRole("button", { name: "Copy HTML" }).click();
 		await page.waitForFunction(() => document.body.dataset.copied?.includes('id="hero"'));
+		await panel.getByRole("button", { name: "Edit CSS" }).click();
+		const radius = panel.getByRole("textbox", { name: "Radius", exact: true });
+		await radius.fill("bad");
+		await panel.getByText(/Invalid border-radius/).waitFor();
+		assert.equal(await panel.getByRole("button", { name: "Apply via Pi" }).isDisabled(), true);
+		await radius.fill("20px");
+		await panel.getByText(/1 changed/).waitFor();
+		await panel.getByRole("button", { name: "Reset" }).click();
+		await panel.getByText(/Done discards/).waitFor();
+		assert.equal(await radius.inputValue(), "0px");
+		await radius.fill("12px");
+		await panel.getByRole("textbox", { name: "Background", exact: true }).fill("#ff8800");
+		await panel.getByText(/2 changed/).waitFor();
+		await panel.getByRole("button", { name: "Copy CSS" }).click();
+		await page.waitForFunction(() => document.body.dataset.copied?.includes("border-radius: 12px"));
+		assert.doesNotMatch((await page.locator("body").getAttribute("data-copied")) ?? "", /font-size/);
+		assert.equal(await transcript.getByText("CSS request received").count(), 0);
+		await panel.getByRole("button", { name: "Apply via Pi" }).click();
+		await transcript.getByText("CSS request received", { exact: true }).waitFor();
+		const request = transcript
+			.getByRole("article", { name: "You" })
+			.filter({ hasText: "Apply these previewed CSS changes" });
+		assert.match(await request.innerText(), /#hero/);
+		assert.match(await request.innerText(), /#ff8800/);
+		assert.match(await request.innerText(), /rgb\(0, 170, 238\)/);
+		await panel.getByRole("button", { name: "Done", exact: true }).click();
 		await panel.getByRole("button", { name: "Ask Pi" }).click();
 		await page.getByRole("textbox", { name: "Message about this element" }).waitFor();
 		await page.getByRole("button", { name: "Cancel", exact: true }).click();

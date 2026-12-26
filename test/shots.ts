@@ -128,6 +128,13 @@ async function shots(page: Page) {
 	await page.getByRole("menuitem", { name: "Inspect", exact: true }).click();
 	await button("Copy CSS").waitFor();
 	await shoot("inspector");
+	await button("Edit CSS").click();
+	await page.getByRole("textbox", { name: "Background", exact: true }).fill("#3958CF");
+	await page.getByRole("textbox", { name: "Radius", exact: true }).fill("22px");
+	await page.getByRole("textbox", { name: "Padding", exact: true }).fill("12px 26px");
+	await page.getByText(/3 changed/).waitFor();
+	await page.getByText(/^\d+ . 48$/).waitFor();
+	await shoot("css");
 	const pane = page.locator("[data-browser-pane]");
 	await pane.evaluate((el) => {
 		el.style.maxWidth = "320px";

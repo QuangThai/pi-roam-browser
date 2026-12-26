@@ -5,6 +5,7 @@ import { AgentFeedback } from "./agent-feedback.ts";
 import { diagnostics, pageAction } from "./browser-page.ts";
 import type { BrowserState, Command, Point, Reply, Scope, Viewport } from "./protocol.ts";
 import { isWebPage, type SavedTab, SavedTabs } from "./saved-tabs.ts";
+import { StylePreview } from "./style-preview.ts";
 
 // Before a pane connects, agent-only tabs still need a deterministic viewport.
 const viewport = { width: 1280, height: 800 };
@@ -29,6 +30,7 @@ async function pageIcon() {
 class Tab {
 	readonly id: string;
 	pinned: boolean;
+	readonly editor = new StylePreview();
 	readonly feedback = new AgentFeedback();
 	readonly page: Page;
 	readonly logs: ReturnType<typeof diagnostics>;
@@ -63,6 +65,7 @@ class Tab {
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
+			void this.editor.release();
 			this.feedback.clearTarget();
 			this.arriving = false;
 			this.nextTitle = 0;
@@ -308,6 +311,7 @@ class Project {
 
 	private track(group: Group, page: Page, saved?: SavedTab) {
 		const tab = new Tab(page, () => this.access.signal.aborted, this.changed, saved);
+		void group.active?.editor.release();
 		group.active?.feedback.clear();
 		group.tabs.push(tab);
 		page.on("framenavigated", (frame) => {
@@ -401,6 +405,18 @@ class Project {
 	async run(scope: Scope, command: Command): Promise<Reply> {
 		const { agent, conversation } = scope;
 		const { action } = command;
+		if (action === "previewCSS" || action === "resetCSS") {
+			if (agent) throw new Error("This action is reserved for the browser owner");
+			const tab = this.groups.get(conversation)?.tabs.find((t) => t.id === command.tab);
+			if (action === "resetCSS") {
+				await tab?.editor.reset(command.selection);
+				return {};
+			}
+			if (!tab || tab !== this.groups.get(conversation)?.active || !this.access.signal.aborted)
+				throw new Error("Select the element again.");
+			this.touch();
+			return { preview: await tab.editor.apply(command.selection, command.patch) };
+		}
 		if (["library", "bookmark", "forget", "preferences", "device"].includes(action)) {
 			if (agent) throw new Error("This action is reserved for the browser owner");
 			if (this.closing) await this.closing;
@@ -432,7 +448,10 @@ class Project {
 			if (this.access.signal.aborted) {
 				const tabs = [...this.groups.values()].flatMap((group) => group.tabs);
 				await Promise.all(
-					tabs.map((tab) => tab.page.evaluate(() => performance.clearResourceTimings()).catch(() => {})),
+					tabs.map(async (tab) => {
+						await tab.editor.release();
+						await tab.page.evaluate(() => performance.clearResourceTimings()).catch(() => {});
+					}),
 				);
 				for (const group of this.groups.values()) {
 					for (const tab of group.tabs) {
@@ -512,6 +531,7 @@ class Project {
 			if (!tab) throw new Error("Tab not found in this conversation");
 			if (command.action === "close") await tab.page.close();
 			else {
+				await group.active?.editor.release();
 				group.active?.feedback.clear();
 				group.active = tab;
 			}
@@ -543,6 +563,13 @@ class Project {
 		}
 		if (command.action === "navigate") tab.skip();
 		else await unlessAborted(tab.load(), signal);
+		if (!signal && command.action === "inspect") {
+			await tab.editor.release();
+			const reply = await pageAction(tab.page, command, folder);
+			if (reply.inspection)
+				reply.inspection.selection = await tab.editor.select(tab.page, command, reply.inspection.selector);
+			return reply;
+		}
 		const execute = () => pageAction(tab.page, command, folder, signal);
 		return signal ? tab.feedback.perform(tab.page, command, execute) : execute();
 	}
