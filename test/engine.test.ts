@@ -435,3 +435,62 @@ test("clearing one diagnostics panel keeps the others and does not pause Pi", as
 	assert.deepEqual((await run({ action: "diagnostics", panel: "console" })).result, []);
 	assert.match(String((await run({ action: "diagnostics", panel: "network" })).result), /GET 200/);
 });
+
+test("project library, per-conversation history, pins and preferences survive restart", async (t) => {
+	const { state, run, human, url, engine, start, folder } = await fixture(t);
+	await assert.rejects(run({ action: "library" }), /owner/);
+	await run({ action: "navigate", url: `${url}one?token=secret#private` });
+	const first = (await state()).active;
+	await run({ action: "new", url: `${url}two` });
+	const second = (await state()).active;
+	await human({ action: "pin", tab: second, pinned: true });
+	assert.deepEqual(
+		(await state()).tabs.map((t) => t.id),
+		[second, first],
+	);
+	await human({ action: "moveTab", tab: first, target: second });
+	assert.equal((await state()).tabs[0].id, second);
+	const mark = { action: "bookmark", url: `${url}two`, title: "Second", remove: false } as const;
+	const library = (await human(mark)).library!;
+	assert.deepEqual(
+		library.history.map((h) => h.url),
+		[`${url}two`, `${url}one`],
+	);
+	const other = (await run({ action: "library" }, { agent: false, conversation: "other" })).library!;
+	assert.deepEqual(other.history, []);
+	assert.deepEqual(other.bookmarks, library.bookmarks);
+	assert.deepEqual((await run({ action: "library" }, { agent: false, project: "elsewhere" })).library!.bookmarks, []);
+	const device = { name: "Test", width: 415, height: 875 };
+	await human({ action: "device", device, remove: false });
+	const settings = { zoom: 125, restore: true, remember: true, viewport: { width: 415, height: 875 } };
+	await human({ action: "preferences", settings });
+	await engine.close();
+	const next = start();
+	const again = (command: Command) =>
+		next.run({ project: "project", folder, conversation: "main", agent: false }, command);
+	const restored = (await again({ action: "library" })).library!;
+	assert.deepEqual(restored.devices, [device]);
+	assert.deepEqual(restored.settings, settings);
+	assert.deepEqual(restored.bookmarks, library.bookmarks);
+	assert.deepEqual(restored.history, library.history);
+	const tabs = (await again({ action: "tabs" })).result as BrowserState;
+	assert.equal(tabs.tabs[0].id, second);
+	assert.equal(tabs.tabs[0].pinned, true);
+	await again({ action: "new", url: `${url}three` });
+	const active = (await again({ action: "state" })).state!;
+	assert.deepEqual(active.viewport, settings.viewport);
+	assert.equal(active.fitPane, false);
+	await again({ action: "forget", url: `${url}one` });
+	assert.equal((await again({ action: "library" })).library!.history.length, 2);
+	await again({ action: "forget" });
+	await again({ ...mark, remove: true });
+	await again({ action: "device", device, remove: true });
+	await again({ action: "preferences", settings: { ...settings, restore: false, remember: false } });
+	await again({ action: "navigate", url: `${url}four` });
+	await next.close();
+	const last = (await human({ action: "library" })).library!;
+	assert.deepEqual(last.history, []);
+	assert.deepEqual(last.bookmarks, []);
+	assert.deepEqual(last.devices, []);
+	assert.equal((await state()).tabs[0].url, "about:blank");
+});

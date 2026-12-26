@@ -950,3 +950,161 @@
 		display: none;
 	}
 }
+
+/* A pinned tab keeps its favicon and a short title, even when it is the only tab. */
+.tabs > li[data-pinned="true"] {
+	flex: 0 0 88px;
+	box-shadow: inset 0 -2px var(--accent);
+}
+.tabs > li[data-pinned="true"] > button:last-child {
+	display: none;
+}
+.tabs > li[data-pinned="true"] > button:first-child {
+	padding-inline: 7px;
+}
+.presets {
+	display: flex;
+	flex-direction: column;
+	max-height: min(34vh, 252px);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.presets .choice {
+	flex: none;
+	max-width: 300px;
+	overflow-wrap: anywhere;
+}
+.presets small {
+	flex: none;
+}
+.library {
+	box-sizing: border-box;
+	width: min(540px, 96vw);
+	min-height: min(220px, 88vh);
+	max-height: min(500px, 88vh);
+	padding: 0;
+	margin: auto;
+	background: var(--semantic-color-background-canvas);
+	color: inherit;
+	font: inherit;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	box-shadow: 0 10px 36px rgb(0 0 0 / 18%);
+}
+.library[open] {
+	display: flex;
+	flex-direction: column;
+}
+.library::backdrop {
+	background: rgb(0 0 0 / 25%);
+}
+.library .panelHead {
+	padding: 8px;
+	flex-wrap: wrap;
+}
+.libraryBody {
+	padding: 14px;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.libraryBody :is(input:not([type="checkbox"]), select) {
+	min-width: 0;
+	box-sizing: border-box;
+	height: 30px;
+	padding: 0 8px;
+	background: var(--semantic-color-background-fill-secondary);
+	color: inherit;
+	font: inherit;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+.librarySearch,
+.deviceForm,
+.libraryRow,
+.preferences label {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+.librarySearch,
+.deviceForm {
+	margin-bottom: 12px;
+	flex-wrap: wrap;
+}
+.librarySearch input,
+.deviceForm input:first-child {
+	flex: 1;
+	min-width: 100px;
+}
+.deviceForm {
+	margin-top: 10px;
+}
+.deviceForm input[type="number"] {
+	width: 76px;
+}
+.libraryBody small,
+.libraryBody p {
+	display: block;
+	color: var(--muted);
+	font-size: inherit;
+	line-height: 1.5;
+}
+.libraryBody p {
+	padding: 28px 10px;
+	text-align: center;
+}
+.libraryBody output {
+	display: block;
+	margin-top: 10px;
+	color: var(--semantic-color-text-information);
+}
+.libraryRow {
+	margin-top: 5px;
+	border-radius: var(--radius);
+	padding-right: 5px;
+}
+.libraryRow:hover {
+	background: var(--hover);
+}
+.libraryRow > button:first-child {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: 1;
+	min-width: 0;
+	padding: 7px;
+	border: 0;
+	border-radius: var(--radius);
+	color: inherit;
+	background: transparent;
+	text-align: left;
+	font: inherit;
+	cursor: pointer;
+}
+.libraryRow svg {
+	flex: none;
+}
+.libraryRow span,
+.libraryRow small {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.libraryRow small {
+	margin-top: 2px;
+	font-size: 12px;
+}
+.preferences {
+	display: grid;
+	gap: 14px;
+}
+.preferences select {
+	margin-left: auto;
+	max-width: 65%;
+}
+.preferences input {
+	accent-color: var(--accent);
+}
+.preferences button {
+	justify-self: end;
+}

@@ -6,6 +6,7 @@ import {
 	CodeIcon,
 	ContextMenu,
 	DrawIcon,
+	HistoryIcon,
 	ImageIcon,
 	Menu,
 	MoreHorizIcon,
@@ -13,6 +14,7 @@ import {
 	OpenInNewIcon,
 	PublicIcon,
 	RefreshIcon,
+	SettingsIcon,
 	UploadFileIcon,
 	useCommand,
 	useCommandKeys,
@@ -22,7 +24,7 @@ import { type RefObject, useEffect, useEffectEvent, useId, useLayoutEffect, useR
 import { externalUrl, shortUrl, toUrl } from "./address.ts";
 import { IconAction, usePopupContainer } from "./controls.tsx";
 import styles from "./pane.module.css";
-import type { BrowserState, LocalServer } from "./protocol.ts";
+import type { BrowserState, Library, LocalServer } from "./protocol.ts";
 import { shortcuts } from "./shortcuts.ts";
 import type { Act, Run } from "./use-browser.ts";
 
@@ -38,7 +40,7 @@ export function Tabs({ state, act, onNewTab }: Pick<ToolbarProps, "state" | "act
 				?.querySelector('[data-active="true"]')
 				?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	}, [order, state.active]);
-	if (state.tabs.length < 2) return null;
+	if (state.tabs.length < 2 && !state.tabs[0]?.pinned) return null;
 	return (
 		<ul className={styles.tabs} ref={strip}>
 			{state.tabs.map((tab, index) => (
@@ -70,7 +72,7 @@ function PageTab({
 	const url = tab.failed ?? tab.url;
 	const close = () => act({ action: "close", tab: tab.id });
 	function closeGroup(right: boolean) {
-		const targets = state.tabs.filter((other, i) => other.id !== tab.id && (!right || i > index));
+		const targets = state.tabs.filter((other, i) => !other.pinned && other.id !== tab.id && (!right || i > index));
 		if (targets.some((t) => t.id === state.active)) act({ action: "switch", tab: tab.id });
 		for (const t of targets) act({ action: "close", tab: t.id });
 	}
@@ -79,6 +81,7 @@ function PageTab({
 			<ContextMenu.Trigger
 				render={
 					<li
+						data-pinned={tab.pinned || undefined}
 						data-active={tab.id === state.active}
 						draggable
 						onDragStart={(e) => {
@@ -109,7 +112,7 @@ function PageTab({
 			>
 				<button
 					type="button"
-					title={url}
+					title={tab.pinned ? `Pinned: ${url}` : url}
 					aria-current={tab.id === state.active}
 					onClick={() => act({ action: "switch", tab: tab.id })}
 				>
@@ -131,6 +134,9 @@ function PageTab({
 							onClick={() => act({ action: "new", url: /^https?:/i.test(url) ? url : undefined })}
 						>
 							Duplicate tab
+						</ContextMenu.Item>
+						<ContextMenu.Item onClick={() => act({ action: "pin", tab: tab.id, pinned: !tab.pinned })}>
+							{tab.pinned ? "Unpin tab" : "Pin tab"}
 						</ContextMenu.Item>
 						<ContextMenu.Separator />
 						<ContextMenu.Item onClick={close}>Close tab</ContextMenu.Item>
@@ -159,6 +165,7 @@ type ToolbarProps = {
 	annotating: boolean;
 	comments: number;
 	onAnnotate: () => void;
+	onLibrary: (section: "Bookmarks" | "Settings") => void;
 	onCapture?: () => void;
 	onCommentPage: () => void;
 	onFiles: () => void;
@@ -183,11 +190,11 @@ export function Toolbar({
 	const tab = state.tabs.find((t) => t.id === state.active);
 	const [recent, setRecent] = useState<string[]>([]);
 	useEffect(() => {
-		if (!url || !/^https?:/i.test(url) || !URL.canParse(url)) return;
+		if (state.settings || !url || !/^https?:/i.test(url) || !URL.canParse(url)) return;
 		const parsed = new URL(url);
 		const clean = parsed.origin + parsed.pathname;
 		setRecent((list) => [clean, ...list.filter((x) => x !== clean)].slice(0, 20));
-	}, [url]);
+	}, [url, state.settings]);
 	useCommand(shortcuts.reopenTab, reopen);
 	const steps = [
 		["Back", "back", ChevronLeftIcon, useCommandKeys(shortcuts.back)],
@@ -227,12 +234,19 @@ export function Toolbar({
 			>
 				<DrawIcon />
 			</IconAction>
-			{state.tabs.length < 2 && (
+			{state.tabs.length < 2 && !tab?.pinned && (
 				<IconAction label="New tab" keys={newTabKeys} onClick={onNewTab}>
 					<AddIcon />
 				</IconAction>
 			)}
-			<More reopen={reopen} url={url} onHardReload={hardReload} {...menu} />
+			<More
+				pin={tab ? () => act({ action: "pin", tab: tab.id, pinned: !tab.pinned }) : undefined}
+				pinned={tab?.pinned}
+				reopen={reopen}
+				url={url}
+				onHardReload={hardReload}
+				{...menu}
+			/>
 		</div>
 	);
 }
@@ -253,6 +267,21 @@ function Address({
 	const [servers, setServers] = useState<LocalServer[]>([]);
 	const [selected, select] = useState("");
 	const id = useId();
+	const [library, setLibrary] = useState<Library>();
+	const read = useEffectEvent(() => run({ action: "library" }));
+	const enabled = !!state.settings;
+	useEffect(() => {
+		if (!enabled || !focused) return;
+		let live = true;
+		void read()
+			.then((r) => {
+				if (live) setLibrary(r.library);
+			})
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [focused, enabled]);
 	const scan = useEffectEvent(() => run({ action: "servers" }));
 	useEffect(() => {
 		if (!focused) return;
@@ -285,7 +314,9 @@ function Address({
 		for (const tab of state.tabs)
 			if (tab.id !== state.active) add("Open tabs", tab.failed ?? tab.url, tab.title, tab.id);
 		for (const server of servers) add("Running servers", server.url, server.title);
-		for (const item of recent) if (item !== current.split(/[?#]/)[0]) add("Recent", item, "");
+		for (const mark of library?.bookmarks ?? []) add("Bookmarks", mark.url, mark.title);
+		for (const item of library?.history.map((h) => h.url) ?? recent)
+			if (item !== current.split(/[?#]/)[0]) add("Recent", item, "");
 		matches.splice(10);
 	}
 	const index = matches.findIndex((m) => m.url === selected);
@@ -345,6 +376,7 @@ function Address({
 					setFocused(false);
 					select("");
 					setServers([]);
+					setLibrary(undefined);
 					if (!draft?.trim()) setDraft(undefined);
 				}}
 				onChange={(event) => {
@@ -393,6 +425,9 @@ function Address({
 }
 
 function More({
+	onLibrary,
+	pin,
+	pinned,
 	onCapture,
 	reopen,
 	url,
@@ -403,8 +438,10 @@ function More({
 	onFullscreen,
 }: Pick<
 	ToolbarProps,
-	"reopen" | "onCapture" | "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen"
+	"onLibrary" | "reopen" | "onCapture" | "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen"
 > & {
+	pin?: () => void;
+	pinned?: boolean;
 	onHardReload: (() => void) | undefined;
 }) {
 	const reopenKeys = useCommandKeys(shortcuts.reopenTab);
@@ -424,6 +461,14 @@ function More({
 			<Menu.Portal container={container}>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
+						<Menu.Item icon={<HistoryIcon />} onClick={() => onLibrary("Bookmarks")}>
+							Bookmarks and history
+						</Menu.Item>
+						{pin && (
+							<Menu.Item icon={<PublicIcon />} onClick={pin}>
+								{pinned ? "Unpin tab" : "Pin tab"}
+							</Menu.Item>
+						)}
 						<Menu.Item icon={<RefreshIcon />} disabled={!onHardReload} onClick={onHardReload}>
 							Hard reload {hardReloadKeys && <small className={styles.keys}>{hardReloadKeys}</small>}
 						</Menu.Item>
@@ -456,6 +501,9 @@ function More({
 						</Menu.Item>
 						<Menu.Item icon={<CodeIcon />} disabled={url === undefined} onClick={onDeveloperTools}>
 							Developer tools
+						</Menu.Item>
+						<Menu.Item icon={<SettingsIcon />} onClick={() => onLibrary("Settings")}>
+							Browser settings
 						</Menu.Item>
 					</Menu.Popup>
 				</Menu.Positioner>

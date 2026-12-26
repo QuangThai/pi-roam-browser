@@ -5,10 +5,21 @@ import styles from "./pane.module.css";
 import type { BrowserState } from "./protocol.ts";
 import type { Act } from "./use-browser.ts";
 
-const presets = { Desktop: [1280, 800], Tablet: [768, 1024], Mobile: [390, 844] };
-const zooms = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2];
+export const presets = {
+	Mobile: [390, 844],
+	"iPhone SE": [375, 667],
+	"iPhone Pro Max": [430, 932],
+	Android: [412, 915],
+	Tablet: [768, 1024],
+	iPad: [820, 1180],
+	Laptop: [1366, 768],
+	Desktop: [1280, 800],
+	"Full HD": [1920, 1080],
+};
+export const zooms = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2];
 
 type ViewportProps = {
+	manage: () => void;
 	state: BrowserState;
 	act: Act;
 	/** How large the page is drawn, 1 being its own size. */
@@ -18,7 +29,7 @@ type ViewportProps = {
 };
 
 /** The page's size, and the choices for it. */
-export function Viewport({ state, act, scale, zoom, onZoom }: ViewportProps) {
+export function Viewport({ manage, state, act, scale, zoom, onZoom }: ViewportProps) {
 	const popup = usePopup();
 	const container = usePopupContainer();
 	const { width, height } = state.viewport;
@@ -45,20 +56,28 @@ export function Viewport({ state, act, scale, zoom, onZoom }: ViewportProps) {
 						>
 							Fit pane
 						</button>
-						{Object.entries(presets).map(([name, [w, h]]) => (
-							<button
-								type="button"
-								key={name}
-								className={styles.choice}
-								aria-pressed={!state.fitPane && width === w && height === h}
-								onClick={() => act({ action: "resize", width: w, height: h })}
-							>
-								{`${name} `}
-								<small>
-									{w} × {h}
-								</small>
-							</button>
-						))}
+						<div className={styles.presets}>
+							{[
+								...(state.devices ?? []),
+								...Object.entries(presets).map(([name, [width, height]]) => ({ name, width, height })),
+							].map(({ name, width: w, height: h }, index) => (
+								<button
+									type="button"
+									key={`${index < (state.devices?.length ?? 0) ? "custom" : "preset"}-${name}`}
+									className={styles.choice}
+									aria-pressed={!state.fitPane && width === w && height === h}
+									onClick={() => act({ action: "resize", width: w, height: h })}
+								>
+									{`${name} `}
+									<small>
+										{w} × {h}
+									</small>
+								</button>
+							))}
+						</div>
+						<button type="button" className={styles.choice} onClick={manage}>
+							Manage devices
+						</button>
 						<form
 							key={`${width}x${height}`}
 							className={styles.custom}

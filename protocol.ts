@@ -51,7 +51,28 @@ export const parameters = {
 	download: file,
 } as const;
 
+export const Device = obj({ name: str({ min: 1, max: 40 }), ...parameters.resize });
+export const Preferences = obj({
+	zoom: int({ min: 50, max: 200 }),
+	restore: bool(),
+	remember: bool(),
+	viewport: opt(obj(parameters.resize)),
+});
+export type Preferences = Static<typeof Preferences>;
+export type Device = Static<typeof Device>;
+export type Library = {
+	bookmarks: { url: string; title: string }[];
+	history: { url: string; time: number }[];
+	devices: Device[];
+	settings: Preferences;
+};
 export const Command = union([
+	obj({ action: lit("library") }),
+	obj({ action: lit("bookmark"), url, title: str({ max: 300 }), remove: bool() }),
+	obj({ action: lit("forget"), url: opt(url) }),
+	obj({ action: lit("preferences"), settings: Preferences }),
+	obj({ action: lit("device"), device: Device, remove: bool() }),
+	obj({ action: lit("pin"), ...tab, pinned: bool() }),
 	obj({ action: lit("elementHTML"), ...tab, ...position, selector }),
 	obj({ action: lit("clearLogs"), ...tab, panel }),
 	obj({ action: lit("capture"), ...tab, full: bool() }),
@@ -103,9 +124,12 @@ export type AgentActivity = {
 };
 export type BrowserState = {
 	activity?: AgentActivity;
+	settings?: Preferences;
+	devices?: Device[];
+
 	scroll?: Point;
 	/** `failed` is the address of a page that could not be loaded. */
-	tabs: { id: string; title: string; url: string; failed?: string; icon?: string }[];
+	tabs: { id: string; title: string; url: string; failed?: string; icon?: string; pinned?: boolean }[];
 	active: string;
 	fitPane: boolean;
 	viewport: Viewport;
@@ -126,6 +150,7 @@ export type Inspection = {
 	scroll: Point;
 };
 export type Reply = {
+	library?: Library;
 	inspection?: Inspection;
 	png?: string;
 	servers?: LocalServer[];

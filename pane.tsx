@@ -16,6 +16,7 @@ import { Comments, type Note, Pin } from "./comments.tsx";
 import { IconAction, PopupContainer } from "./controls.tsx";
 import { type DevTool, DevTools } from "./devtools.tsx";
 import { Files } from "./files.tsx";
+import { LibraryDialog, type Section } from "./library-dialog.tsx";
 import { Tabs, Toolbar } from "./navigation.tsx";
 import styles from "./pane.module.css";
 import type { Annotation, BrowserState, Command, Inspection, Point } from "./protocol.ts";
@@ -56,7 +57,12 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const [draft, setDraft] = useState<Note>();
 	const [message, setMessage] = useState("");
 	const [sending, setSending] = useState(false);
+	const [section, setSection] = useState<Section>();
 	const [zoom, setZoom] = useState(1);
+	const defaultZoom = state?.settings?.zoom;
+	useEffect(() => {
+		if (defaultZoom) setZoom(defaultZoom / 100);
+	}, [defaultZoom]);
 	const [scale, setScale] = useState(1);
 	const { fullscreen, toggleFullscreen } = useFullscreen(pane);
 	const control = useControl(state);
@@ -227,6 +233,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 						<>
 							<Tabs state={state} act={manage} onNewTab={newTab} />
 							<Toolbar
+								onLibrary={setSection}
 								onCapture={state.active && state.frame ? () => setCapture(state.active) : undefined}
 								run={run}
 								reopen={reopen}
@@ -356,6 +363,16 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									onSend={() => void submit()}
 								/>
 							)}
+							{section && (
+								<LibraryDialog
+									initial={section}
+									run={run}
+									tab={tab}
+									close={() => setSection(undefined)}
+									visit={(url) => act({ action: "new", url })}
+									apply={(size) => act({ action: "resize", ...size })}
+								/>
+							)}
 							{capture && capture === active && (
 								<Capture
 									key={active}
@@ -381,7 +398,14 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									</button>
 								)}
 								<span className={styles.space} />
-								<Viewport state={state} act={act} scale={scale} zoom={zoom} onZoom={setZoom} />
+								<Viewport
+									manage={() => setSection("Devices")}
+									state={state}
+									act={act}
+									scale={scale}
+									zoom={zoom}
+									onZoom={setZoom}
+								/>
 								<IconAction
 									label="Developer tools"
 									aria-pressed={!!dev}

@@ -1,6 +1,8 @@
 # Security
 
-The mounted pane keeps up to 20 recent addresses without credentials, query or fragment, and up to 10 full manually closed URLs for reopening. Paths and closed URLs can contain secrets. These two lists are in memory and disappear when the view unmounts. A hidden pane may remain mounted. Icons are rendered in Chromium from declared same-origin or inline images and passed to the pane as small PNGs.
+The server stores bookmarks, history, device sizes, preferences and open tabs in a project file beside the Chromium profile. Only the owner can manage the library. Bookmarks are shared within the project and retain titles, query strings and fragments. The URL's username and password are removed. History includes main-frame visits by Pi and the owner and is shown per conversation. It retains the origin, path and visit time, omitting credentials, query strings and fragments. Paths may contain secrets. Turn off recording in Browser settings and clear existing history separately. Clearing this list leaves bookmarks, saved tabs and Chromium profile data intact.
+
+The pane also keeps up to 10 manually closed URLs in memory for reopening until the view unmounts. A hidden pane may remain mounted. Icons are rendered in Chromium from declared same-origin or inline images and passed to the pane as small PNGs.
 
 The viewer's activity cue contains an action kind, sequence number, completion flag and optional geometry. It excludes selectors, keys, input values, page text and file names. Cues are transient and never drawn into Chromium or screenshots. The underlying page can still display sensitive information.
 
@@ -37,7 +39,7 @@ An annotation sends a screenshot of the **entire viewport**, not just the select
 
 **Send to Pi** in Developer tools puts up to 50 console messages, errors or request URLs in the transcript. While you have control that includes entries from your own browsing, which are otherwise discarded when you resume. Read them first.
 
-Open tabs are saved so that they can reopen: each one's full address, including anything secret in it, and its title, in plain text beside the browser profile. Closing a tab removes it from that file. A reopened page loads again with your sign-ins, as after a reload.
+When restore is enabled, open web tabs are saved so they can reopen. The file contains each one's full address, including anything secret in it, and its title, in plain text beside the browser profile. Closing a tab removes its open-tab entry. Its path can remain in history. A reopened page loads again with your sign-ins, as after a reload.
 
 **Ask Pi about this** and **Fix this** send one annotation, with the same screenshot. They resume Pi only if it was not paused when you opened them.
 

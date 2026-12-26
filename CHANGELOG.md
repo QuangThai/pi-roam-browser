@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Pin tabs, save project bookmarks and search or clear conversation history. Existing tab files are read on first use.
+- Choose a default viewport, zoom, history recording and tab restoration per project. Save named custom sizes or try the additional phone, tablet and laptop presets.
+
 - Inspect element dimensions, colours and layout in the pane. Copy the selector, computed CSS or filtered HTML, or ask Pi about the selection.
 - Search, filter, pause, clear and copy tab diagnostics. Send only matching entries to Pi.
 

@@ -28,6 +28,7 @@ async function pageIcon() {
 
 class Tab {
 	readonly id: string;
+	pinned: boolean;
 	readonly feedback = new AgentFeedback();
 	readonly page: Page;
 	readonly logs: ReturnType<typeof diagnostics>;
@@ -50,6 +51,7 @@ class Tab {
 
 	constructor(page: Page, paused: () => boolean, changed: () => void, saved?: SavedTab) {
 		this.page = page;
+		this.pinned = saved?.pinned ?? false;
 		this.id = saved?.id ?? randomUUID();
 		this.title = saved?.title ?? "";
 		this.url = saved?.url ?? "";
@@ -109,6 +111,7 @@ class Tab {
 		const url = this.unloaded ? this.url : this.page.url();
 		return {
 			id: this.id,
+			pinned: this.pinned || undefined,
 			title: this.title,
 			url,
 			icon: watch ? this.icon : undefined,
@@ -118,7 +121,14 @@ class Tab {
 
 	save(active: boolean): SavedTab {
 		const viewport = this.fitPane ? undefined : (this.page.viewportSize() ?? undefined);
-		return { id: this.id, url: this.url, title: this.title.slice(0, 300), active: active || undefined, viewport };
+		return {
+			id: this.id,
+			pinned: this.pinned || undefined,
+			url: this.url,
+			title: this.title.slice(0, 300),
+			active: active || undefined,
+			viewport,
+		};
 	}
 
 	/** Loads a reopened tab's page. One that fails shows Chromium's error page, as it would after a reload. */
@@ -202,7 +212,14 @@ class Tab {
 	}
 }
 
-type Group = { tabs: Tab[]; active?: Tab; opening?: Promise<boolean>; opened?: boolean; agents: number };
+type Group = {
+	conversation: string;
+	tabs: Tab[];
+	active?: Tab;
+	opening?: Promise<boolean>;
+	opened?: boolean;
+	agents: number;
+};
 
 /** Waits for `work`, or rejects as soon as a person takes over. */
 async function unlessAborted(work: Promise<void> | undefined, signal?: AbortSignal) {
@@ -293,6 +310,9 @@ class Project {
 		const tab = new Tab(page, () => this.access.signal.aborted, this.changed, saved);
 		group.active?.feedback.clear();
 		group.tabs.push(tab);
+		page.on("framenavigated", (frame) => {
+			if (frame === page.mainFrame()) this.saved.visit(group.conversation, frame.url());
+		});
 		group.active = tab;
 		this.changed();
 		page.on("popup", (popup) => this.track(group, popup));
@@ -350,6 +370,12 @@ class Project {
 		const blank = this.blank;
 		this.blank = undefined;
 		this.track(group, blank ?? (await context.newPage()), saved);
+		const size = this.saved.settings.viewport;
+		if (!saved && size && group.active) {
+			const created = group.active;
+			created.fitPane = false;
+			await created.resize(size);
+		}
 	}
 
 	private async state(group: Group, since?: number, watch = false): Promise<BrowserState> {
@@ -359,6 +385,9 @@ class Project {
 		return {
 			tabs,
 			active: active?.id ?? "",
+			settings: watch ? this.saved.settings : undefined,
+			devices: watch ? this.saved.devices : undefined,
+
 			activity: watch && !this.access.signal.aborted ? active?.feedback.current() : undefined,
 			fitPane: active?.fitPane ?? true,
 			viewport: active?.page.viewportSize() ?? viewport,
@@ -372,6 +401,11 @@ class Project {
 	async run(scope: Scope, command: Command): Promise<Reply> {
 		const { agent, conversation } = scope;
 		const { action } = command;
+		if (["library", "bookmark", "forget", "preferences", "device"].includes(action)) {
+			if (agent) throw new Error("This action is reserved for the browser owner");
+			if (this.closing) await this.closing;
+			return { library: await this.saved.library(conversation, command) };
+		}
 		if (
 			agent &&
 			[
@@ -382,6 +416,7 @@ class Project {
 				"servers",
 				"fit",
 				"moveTab",
+				"pin",
 				"capture",
 				"elementHTML",
 				"clearLogs",
@@ -414,10 +449,12 @@ class Project {
 			this.access.abort(new Error("Browser under human control. Wait for the owner to resume."));
 		}
 		if (action === "takeover") return {};
-		const group: Group = this.groups.get(conversation) ?? { tabs: [], agents: 0 };
+		const group: Group = this.groups.get(conversation) ?? { conversation, tabs: [], agents: 0 };
 		if (this.expired && poll) {
 			if (command.action !== "state") return { result: [] };
-			return { state: { ...(await this.state(group)), closed: this.saved.get(conversation).length } };
+			return {
+				state: { ...(await this.state(group, undefined, true)), closed: this.saved.get(conversation).length },
+			};
 		}
 		this.expired = false;
 		if (agent) group.agents++;
@@ -452,10 +489,20 @@ class Project {
 			return { state: await this.state(group, command.since, true) };
 		}
 		if (command.action === "tabs") return { result: await this.state(group) };
+		if (command.action === "pin") {
+			const tab = group.tabs.find((t) => t.id === command.tab);
+			if (!tab) throw new Error("Tab not found in this conversation");
+			group.tabs.splice(group.tabs.indexOf(tab), 1);
+			tab.pinned = command.pinned;
+			group.tabs.splice(group.tabs.filter((t) => t.pinned).length, 0, tab);
+			this.changed();
+			return {};
+		}
 		if (command.action === "moveTab") {
 			const from = group.tabs.findIndex((t) => t.id === command.tab);
 			const to = group.tabs.findIndex((t) => t.id === command.target);
 			if (from < 0 || to < 0) throw new Error("Tab not found in this conversation");
+			if (group.tabs[from].pinned !== group.tabs[to].pinned) return {};
 			group.tabs.splice(to, 0, ...group.tabs.splice(from, 1));
 			this.changed();
 			return {};

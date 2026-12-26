@@ -2,7 +2,10 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { arr, bool, checkValue, int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 
+import { type Command, Device, type Library, Preferences } from "./protocol.ts";
+
 const SavedTab = obj({
+	pinned: opt(bool()),
 	id: str({ min: 1, max: 128 }),
 	url: str({ max: 65536 }),
 	title: str(),
@@ -11,6 +14,20 @@ const SavedTab = obj({
 	viewport: opt(obj({ width: int({ min: 100, max: 4096 }), height: int({ min: 100, max: 4096 }) })),
 });
 const Saved = arr(obj({ conversation: str(), tabs: arr(SavedTab) }));
+const Store = obj({
+	tabs: Saved,
+	bookmarks: arr(obj({ url: str(), title: str() })),
+	history: arr(obj({ url: str(), conversation: str(), time: int() })),
+	devices: arr(Device),
+	settings: Preferences,
+});
+type Data = Omit<Static<typeof Store>, "tabs">;
+function web(value: string) {
+	if (!URL.canParse(value) || !isWebPage(value)) return;
+	const url = new URL(value);
+	url.username = url.password = "";
+	return url;
+}
 export type SavedTab = Static<typeof SavedTab>;
 
 /** Conversations are never reported as deleted, so only the ones used last are kept. */
@@ -22,7 +39,72 @@ export function isWebPage(url: string) {
 
 /** The tabs each conversation of a project had open, in a file that outlives Chromium and Pi Roam. */
 export class SavedTabs {
+	private data: Data = {
+		bookmarks: [],
+		history: [],
+		devices: [],
+		settings: { zoom: 100, restore: true, remember: true },
+	};
+
+	get settings() {
+		return this.data.settings;
+	}
+	get devices() {
+		return this.data.devices;
+	}
+	visit(conversation: string, value: string) {
+		if (!this.settings.remember) return;
+		const page = web(value);
+		if (!page) return;
+		const url = page.origin + page.pathname;
+		if (url.length > 4096) return;
+		this.data.history = [
+			{ conversation, url, time: Date.now() },
+			...this.data.history.filter((item) => item.conversation !== conversation || item.url !== url),
+		].slice(0, 300);
+	}
+	async library(conversation: string, command: Command): Promise<Library> {
+		await this.load();
+		const data = this.data;
+		switch (command.action) {
+			case "bookmark": {
+				const url = web(command.url)?.href;
+				if (!url) throw new Error("Only web pages can be bookmarked.");
+				const rest = data.bookmarks.filter((b) => b.url !== url);
+				if (!command.remove && rest.length >= 200) throw new Error("Remove a bookmark first (200 maximum).");
+				data.bookmarks = command.remove ? rest : [{ url, title: command.title }, ...rest];
+				break;
+			}
+			case "forget":
+				data.history = data.history.filter(
+					(h) => h.conversation !== conversation || (command.url !== undefined && command.url !== h.url),
+				);
+
+				break;
+			case "preferences":
+				data.settings = command.settings;
+				if (!data.settings.restore) this.conversations.clear();
+				break;
+			case "device": {
+				const name = command.device.name.trim();
+				if (!name) throw new Error("Enter a device name.");
+				const rest = data.devices.filter((d) => d.name.toLowerCase() !== name.toLowerCase());
+				if (!command.remove && rest.length >= 12) throw new Error("Remove a device first (12 maximum).");
+				data.devices = command.remove ? rest : [...rest, { ...command.device, name }];
+				break;
+			}
+		}
+		if (command.action !== "library") {
+			await this.write();
+			if (!this.written) throw new Error("Could not save browser data.");
+		}
+		return {
+			...data,
+			history: data.history.filter((h) => h.conversation === conversation).map(({ url, time }) => ({ url, time })),
+		};
+	}
 	private conversations = new Map<string, SavedTab[]>();
+	private loaded = false;
 	private reading?: Promise<void>;
 	private writing = Promise.resolve();
 	private written = "[]";
@@ -37,15 +119,24 @@ export class SavedTabs {
 		this.reading ??= readFile(this.file, "utf8")
 			.then((text) => {
 				const saved: unknown = JSON.parse(text);
-				if (checkValue(Saved, saved) !== undefined) return;
+				let rows: Static<typeof Saved>;
+				if (Array.isArray(saved) && checkValue(Saved, saved) === undefined) rows = saved;
+				else if (checkValue(Store, saved) === undefined) {
+					const { tabs, ...data } = saved as Static<typeof Store>;
+					this.data = data;
+					rows = data.settings.restore ? tabs : [];
+				} else return;
 				this.written = text;
-				for (const { conversation, tabs } of saved as Static<typeof Saved>)
+				for (const { conversation, tabs } of rows)
 					this.conversations.set(
 						conversation,
 						tabs.filter((tab) => isWebPage(tab.url)),
 					);
 			})
-			.catch(() => {});
+			.catch(() => {})
+			.finally(() => {
+				this.loaded = true;
+			});
 		return this.reading;
 	}
 
@@ -54,6 +145,7 @@ export class SavedTabs {
 	}
 
 	set(conversation: string, tabs: SavedTab[]) {
+		if (!this.settings.restore) return;
 		this.conversations.delete(conversation);
 		if (tabs.length) this.conversations.set(conversation, tabs);
 		for (const oldest of this.conversations.keys()) {
@@ -64,7 +156,11 @@ export class SavedTabs {
 
 	/** Failing to write only costs the tabs after a restart, so it never fails a browser action. */
 	write() {
-		const text = JSON.stringify([...this.conversations].map(([conversation, tabs]) => ({ conversation, tabs })));
+		if (!this.loaded) return this.writing;
+		const text = JSON.stringify({
+			...this.data,
+			tabs: [...this.conversations].map(([conversation, tabs]) => ({ conversation, tabs })),
+		});
 		if (text !== this.written) {
 			this.written = text;
 			this.writing = this.writing

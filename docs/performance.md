@@ -24,3 +24,21 @@ CPU time for the Node harness and live Chrome descendants divided by sample dura
 A single click, fill and wheel action took about 41, 37 and 85 ms respectively to the next observed frame before the cache and 67, 65 and 73 ms with it. Frame sampling for these actions used a 10 ms delay. Only the wheel measurement also checked the scroll position. These are noisy engine observations and exclude Pi transport and UI painting.
 
 The clearest improvement is cheaper status reads with multiple tabs. The engine refreshes titles on document load, on explicit tab queries and at most once a second during routine polling. Keep the existing JPEG quality and resolution until a representative web app and remote network are measured.
+
+## Browser experience follow-up
+
+On Windows, compared 2288b46 with browser-experience using the same fixed 67 ms polling loop and 3.2 second phases. Each nine-tab cycle used eight distinct paths alongside the original page. The new version recorded navigation history. The measurement excludes modal rendering and on-demand library reads.
+
+| Measurement | 2288b46 | Browser experience |
+| --- | ---: | ---: |
+| Static page, mean state call | 0.82 ms | 0.56 ms |
+| Nine tabs, mean state call in each cycle | 0.88 / 0.58 ms | 0.92 / 1.61 ms |
+| Static CPU, percent of one core | 28 | 23 |
+| Animated CPU, percent of one core | 125 | 121 |
+| Animated frames per second | 14.4 | 14.4 |
+| Animated base64 JPEG payload | 188.2 kB/s | 188.2 kB/s |
+| Nine tabs, summed Chrome working sets | 1104 / 1107 MiB | 1122 / 1100 MiB |
+| After closing eight tabs | 627 / 631 MiB | 761 / 616 MiB |
+| Chrome descendants after engine shutdown | 0 | 0 |
+
+The second nine-tab cycle had slower reads and the first cleanup sample retained two extra processes after 1.2 seconds. The second cleanup returned to nine processes. These samples show similar streaming throughput and no retained Chrome processes at shutdown. More repetitions are needed to quantify CPU or memory changes and long-session stability.

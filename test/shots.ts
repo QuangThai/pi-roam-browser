@@ -48,7 +48,7 @@ try {
 		storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: SIGN_IN_STORAGE, value: token }] }] },
 	});
 	page.setDefaultTimeout(10_000);
-	await page.goto(origin + path);
+	await page.goto(origin + path, { timeout: 30000 });
 	await page.getByRole("textbox", { name: "Message", exact: true }).fill("Open the trail planner");
 	await page.getByRole("button", { name: "Send", exact: true }).click();
 	await page.getByText("Navigation complete", { exact: true }).waitFor();
@@ -93,7 +93,23 @@ async function shots(page: Page) {
 	await shoot("page");
 	await button("More browser actions").click();
 	await shoot("more");
-	await page.keyboard.press("Escape");
+	await page.getByRole("menuitem", { name: "Bookmarks and history" }).click();
+	await button("Bookmark page").click();
+	await button("Remove bookmark").waitFor();
+	await shoot("bookmarks");
+	await button("History").click();
+	await shoot("history");
+	await button("Devices").click();
+	await page.getByLabel("Device name").fill("Work phone");
+	await button("Save device").click();
+	await page.getByText("Device saved", { exact: true }).waitFor();
+	await shoot("devices");
+	await page
+		.getByRole("dialog", { name: "Browser library" })
+		.getByRole("button", { name: "Settings", exact: true })
+		.click();
+	await shoot("settings");
+	await button("Close browser library").click();
 	const screen = page.getByRole("application", { name: "Interactive browser" });
 	await screen.click({ button: "right", position: { x: 90, y: 230 } });
 	await shoot("menu");

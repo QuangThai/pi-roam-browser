@@ -549,3 +549,16 @@ it("separates failed requests from Fetch and XHR and sends the filtered subset",
 	assert.match(batches[0].message, /GET 200 xhr/);
 	assert.doesNotMatch(batches[0].message, /document|logo.png/);
 });
+
+it("keeps pinned tabs when closing the others", async () => {
+	const { state, commands } = await render();
+	state.tabs = [{ id: "p", url, title: "Pinned", pinned: true }, ...state.tabs, { id: "2", url, title: "Other" }];
+	fireEvent.contextMenu(await page.screen.findByRole("button", { name: "Example" }));
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Close other tabs" }));
+	await waitFor(() =>
+		assert.deepEqual(
+			commands.filter((c) => c.action === "close"),
+			[{ action: "close", tab: "2" }],
+		),
+	);
+});

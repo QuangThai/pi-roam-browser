@@ -1,0 +1,327 @@
+﻿import { Button } from "@earendil-works/elanor-react";
+import { CloseIcon, DeleteIcon, PublicIcon } from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { shortUrl } from "./address.ts";
+import { IconAction } from "./controls.tsx";
+import styles from "./pane.module.css";
+import type { BrowserState, Command, Library, Viewport } from "./protocol.ts";
+import type { Run } from "./use-browser.ts";
+import { presets, zooms } from "./viewport.tsx";
+
+const sections = ["Bookmarks", "History", "Devices", "Settings"] as const;
+export type Section = (typeof sections)[number];
+type Props = {
+	initial: Section;
+	run: Run;
+	tab: BrowserState["tabs"][number] | undefined;
+	close: () => void;
+	visit: (url: string) => void;
+	apply: (size: Viewport) => void;
+};
+
+function dimensions(size?: Viewport) {
+	return size ? `${size.width} × ${size.height}` : "";
+}
+export function LibraryDialog({ initial, run, tab, close, visit, apply }: Props) {
+	const dialog = useRef<HTMLDialogElement>(null);
+	const [section, setSection] = useState(initial);
+	const [data, setData] = useState<Library>();
+	const [query, search] = useState("");
+	const [confirm, setConfirm] = useState(false);
+	const [notice, setNotice] = useState("");
+	const [pending, setPending] = useState(false);
+	async function update(command: Command) {
+		setPending(true);
+		setNotice("");
+		try {
+			const reply = await run(command);
+			if (!reply.library) throw new Error("Browser data unavailable.");
+			setData(reply.library);
+			if (command.action === "preferences") setNotice("Settings saved");
+			if (command.action === "device" && !command.remove) setNotice("Device saved");
+		} catch (reason) {
+			setNotice(String(reason));
+		} finally {
+			setPending(false);
+			setConfirm(false);
+		}
+	}
+	const load = useEffectEvent(() => void update({ action: "library" }));
+	useEffect(() => {
+		const modal = dialog.current!;
+		modal.showModal();
+		load();
+		return () => modal.close();
+	}, []);
+	const url = tab?.failed ?? tab?.url;
+	const page = url && /^https?:/i.test(url) && URL.canParse(url) ? new URL(url) : undefined;
+	if (page) page.username = page.password = "";
+	const bookmarked = data?.bookmarks.some((item) => item.url === page?.href);
+	const bookmarks = section === "Bookmarks";
+	const results = (bookmarks ? data?.bookmarks : data?.history)?.filter((item) =>
+		`${item.url} ${"title" in item ? item.title : ""}`.toLowerCase().includes(query.toLowerCase().trim()),
+	);
+	const sizes = [
+		...(data?.devices ?? []),
+		...Object.entries(presets).map(([name, [width, height]]) => ({ name, width, height })),
+	];
+	const current = dimensions(data?.settings.viewport);
+	return (
+		<dialog
+			ref={dialog}
+			aria-label="Browser library"
+			className={styles.library}
+			onCancel={(e) => {
+				e.preventDefault();
+				close();
+			}}
+		>
+			<div className={styles.panelHead}>
+				{sections.map((name) => (
+					<button
+						key={name}
+						type="button"
+						aria-pressed={section === name}
+						onClick={() => {
+							setSection(name);
+							search("");
+							setConfirm(false);
+							setNotice("");
+						}}
+					>
+						{name}
+					</button>
+				))}
+				<span className={styles.space} />
+				<IconAction label="Close browser library" onClick={close}>
+					<CloseIcon />
+				</IconAction>
+			</div>
+			<div className={styles.libraryBody} key={section}>
+				{data && (bookmarks || section === "History") && (
+					<>
+						<div className={styles.librarySearch}>
+							<input
+								type="search"
+								aria-label={`Search ${section}`}
+								placeholder={`Search ${section.toLowerCase()}`}
+								value={query}
+								onChange={(e) => search(e.target.value)}
+							/>
+							{bookmarks ? (
+								<Button
+									density="compact"
+									hierarchy="secondary"
+									disabled={!page || pending}
+									onClick={() => {
+										if (page)
+											void update({
+												action: "bookmark",
+												url: page.href,
+												title: tab?.title.slice(0, 300) ?? "",
+												remove: !!bookmarked,
+											});
+									}}
+								>
+									{bookmarked ? "Remove bookmark" : "Bookmark page"}
+								</Button>
+							) : (
+								<Button
+									density="compact"
+									hierarchy="secondary"
+									disabled={!data.history.length || pending}
+									onClick={() => (confirm ? void update({ action: "forget" }) : setConfirm(true))}
+								>
+									{confirm ? "Confirm clear" : "Clear history"}
+								</Button>
+							)}
+						</div>
+						<small>
+							{bookmarks
+								? "Saved in this project"
+								: confirm
+									? "Clear all history for this conversation, including hidden matches?"
+									: "Recent pages in this conversation"}
+						</small>
+						{!results?.length && (
+							<p>
+								{query
+									? "No matching pages."
+									: bookmarks
+										? "Bookmark the current page to find it here."
+										: "No history yet."}
+							</p>
+						)}
+						{results?.map((item) => (
+							<div key={item.url} className={styles.libraryRow}>
+								<button
+									type="button"
+									title={item.url}
+									onClick={() => {
+										visit(item.url);
+										close();
+									}}
+								>
+									<PublicIcon aria-hidden />
+									<span>
+										{("title" in item && item.title) || shortUrl(item.url)}
+										<small>
+											{"time" in item ? new Date(item.time).toLocaleString() : shortUrl(item.url)}
+										</small>
+									</span>
+								</button>
+								<IconAction
+									label={`Remove ${shortUrl(item.url)}`}
+									disabled={pending}
+									onClick={() =>
+										void update(
+											bookmarks
+												? { action: "bookmark", url: item.url, title: "", remove: true }
+												: { action: "forget", url: item.url },
+										)
+									}
+								>
+									<DeleteIcon />
+								</IconAction>
+							</div>
+						))}
+					</>
+				)}
+				{data && section === "Devices" && (
+					<>
+						<small>Save a viewport in CSS pixels. Reuse a name to update it.</small>
+						<form
+							className={styles.deviceForm}
+							onSubmit={(e) => {
+								e.preventDefault();
+								const values = new FormData(e.currentTarget);
+								void update({
+									action: "device",
+									remove: false,
+									device: {
+										name: String(values.get("name")),
+										width: Number(values.get("width")),
+										height: Number(values.get("height")),
+									},
+								});
+							}}
+						>
+							<input aria-label="Device name" name="name" required maxLength={40} placeholder="Device name" />
+							<input
+								aria-label="Device width"
+								name="width"
+								required
+								type="number"
+								min={100}
+								max={4096}
+								defaultValue={390}
+							/>
+							×
+							<input
+								aria-label="Device height"
+								name="height"
+								required
+								type="number"
+								min={100}
+								max={4096}
+								defaultValue={844}
+							/>
+							<Button type="submit" density="compact" hierarchy="primary" disabled={pending}>
+								Save device
+							</Button>
+						</form>
+						{data.devices.map((device) => (
+							<div key={device.name} className={styles.libraryRow}>
+								<button
+									type="button"
+									disabled={!tab}
+									onClick={() => {
+										apply({ width: device.width, height: device.height });
+										close();
+									}}
+								>
+									<span>
+										{device.name}
+										<small>{dimensions(device)}</small>
+									</span>
+								</button>
+								<IconAction
+									label={`Delete ${device.name}`}
+									disabled={pending}
+									onClick={() => void update({ action: "device", device, remove: true })}
+								>
+									<DeleteIcon />
+								</IconAction>
+							</div>
+						))}
+					</>
+				)}
+				{data && section === "Settings" && (
+					<form
+						className={styles.preferences}
+						onSubmit={(e) => {
+							e.preventDefault();
+							const values = new FormData(e.currentTarget);
+							const size = String(values.get("size"));
+							const [width, height] = size.split(" × ").map(Number);
+							void update({
+								action: "preferences",
+								settings: {
+									zoom: Number(values.get("zoom")),
+									restore: values.has("restore"),
+									remember: values.has("remember"),
+									viewport: size ? { width, height } : undefined,
+								},
+							});
+						}}
+					>
+						<small>Defaults for this project</small>
+						<label>
+							New tab size
+							<select name="size" defaultValue={current}>
+								<option value="">Fit pane</option>
+								{current && !sizes.some((s) => dimensions(s) === current) && (
+									<option value={current}>{current}</option>
+								)}
+								{sizes.map((s, i) => (
+									<option
+										key={`${i < data.devices.length ? "custom" : "preset"}-${s.name}`}
+										value={dimensions(s)}
+									>
+										{s.name} · {dimensions(s)}
+									</option>
+								))}
+							</select>
+						</label>
+						<label>
+							Fit pane zoom
+							<select name="zoom" defaultValue={data.settings.zoom}>
+								{zooms.map((z) => (
+									<option key={z} value={Math.round(z * 100)}>
+										{Math.round(z * 100)}%
+									</option>
+								))}
+							</select>
+						</label>
+						<label>
+							<input type="checkbox" name="remember" defaultChecked={data.settings.remember} />
+							Remember browsing history
+						</label>
+						<label>
+							<input type="checkbox" name="restore" defaultChecked={data.settings.restore} />
+							Restore open tabs
+						</label>
+						<small>
+							Turning off restore removes saved tabs, including pins. Open tabs stay open until Chromium closes.
+						</small>
+						<Button type="submit" disabled={pending} density="compact" hierarchy="primary">
+							Save settings
+						</Button>
+					</form>
+				)}
+				{pending && !data && <p>Loading…</p>}
+				{notice && <output>{notice}</output>}
+			</div>
+		</dialog>
+	);
+}
