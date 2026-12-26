@@ -10,7 +10,9 @@ import { chromium, type Page } from "playwright";
 import { localServer, pluginRoot } from "./plugin-root.ts";
 import { session } from "./session.ts";
 
-const { values } = parseArgs({ options: { theme: { type: "string" }, name: { type: "string", default: "pane" } } });
+const { values } = parseArgs({
+	options: { matrix: { type: "boolean" }, theme: { type: "string" }, name: { type: "string", default: "pane" } },
+});
 const out = resolve("shots");
 await mkdir(out, { recursive: true });
 
@@ -61,7 +63,8 @@ try {
 	await page.waitForTimeout(140);
 	await page.locator("[data-browser-pane]").screenshot({ path: join(out, `${values.name}-click.png`) });
 	await page.getByText("Clicked explore", { exact: true }).waitFor();
-	await shots(page);
+	if (values.matrix) await matrix(page);
+	else await shots(page);
 	if (server.errors.length || server.pageErrors.length) console.error(server.errors, server.pageErrors);
 } finally {
 	await browser.close();
@@ -193,7 +196,7 @@ async function shots(page: Page) {
 	await button("Trail planner").click({ button: "right" });
 	await shoot("tab-menu");
 	await page.keyboard.press("Escape");
-	await page.getByRole("textbox", { name: "Address" }).fill("localhost:65530");
+	await page.getByLabel("Address", { exact: true }).fill("localhost:65530");
 	await page.keyboard.press("Enter");
 	await page.getByRole("alert").waitFor();
 	await button("Resume").click();
@@ -217,4 +220,45 @@ async function shots(page: Page) {
 	await page.waitForTimeout(400);
 	await button("More browser actions").click();
 	await shoot("fullscreen");
+}
+
+async function matrix(page: Page) {
+	const pane = page.locator("[data-browser-pane]");
+	await pane.evaluate((el) => {
+		Object.assign(el.style, {
+			position: "fixed",
+			inset: "52px auto auto 8px",
+			height: "760px",
+			background: "var(--semantic-color-background-canvas)",
+			zIndex: "1000",
+		});
+	});
+	async function sweep(name: string) {
+		for (const width of [280, 320, 360, 420, 600, 900]) {
+			await pane.evaluate((el, w) => {
+				el.style.width = `${w}px`;
+			}, width);
+			for (const colorScheme of ["light", "dark"] as const) {
+				await page.emulateMedia({ colorScheme });
+				await page.waitForTimeout(350);
+				const metrics = await pane.evaluate((el) => [
+					el.clientWidth,
+					el.scrollWidth,
+					...Array.from(el.querySelectorAll<HTMLElement>("[data-browser-status],section,form")).map(
+						(node) => node.scrollWidth - node.clientWidth,
+					),
+				]);
+				if (metrics[0] !== width || metrics[1] > width || metrics.slice(2).some((v) => v > 1))
+					throw new Error(JSON.stringify({ name, colorScheme, width, metrics }));
+				await pane.screenshot({ path: join(out, `${values.name}-${name}-${width}-${colorScheme}.png`) });
+			}
+		}
+	}
+	await pane.getByRole("button", { name: "Developer tools", exact: true }).click();
+	await sweep("console");
+	await pane.getByRole("button", { name: "Elements" }).click();
+	await page.waitForTimeout(500);
+	await pane.getByRole("application").click({ position: { x: 90, y: 230 } });
+	await pane.getByRole("button", { name: "Edit CSS" }).click();
+	await sweep("editor");
 }

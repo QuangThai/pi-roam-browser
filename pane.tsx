@@ -406,7 +406,16 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 								/>
 							)}
 							<div className={styles.status} data-browser-status="" data-control={control}>
-								<output title={control === "human" ? "Pi's browser tools are paused" : status}>{status}</output>
+								<output title={control === "human" ? "Pi's browser tools are paused" : status}>
+									{control === "human" ? (
+										<>
+											<span>{status}</span>
+											<span>Pi paused</span>
+										</>
+									) : (
+										status
+									)}
+								</output>
 								{control === "human" ? (
 									<Button
 										density="compact"

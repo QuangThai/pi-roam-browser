@@ -29,6 +29,7 @@ export function useBrowser(run: Run) {
 		let closed = false;
 		let timer: ReturnType<typeof setTimeout>;
 		let previous: BrowserState | undefined;
+		let metadata: string | undefined;
 		// Only one frame in flight. A hidden tab should neither stream nor keep the browser alive.
 		async function tick() {
 			wake.current = () => {};
@@ -52,11 +53,15 @@ export function useBrowser(run: Run) {
 						)
 							next = { ...next, frame: previous.frame };
 					}
-					setState(next);
+					// Idle polls often contain identical metadata. Never serialize the base64 frame.
+					const signature = next && JSON.stringify({ ...next, frame: undefined });
+					if (metadata !== signature || previous?.frame !== next?.frame) setState(next);
+					metadata = signature;
 					previous = next;
 				} catch (reason) {
 					if (closed) return;
 					interval = 1500;
+					metadata = undefined;
 					previous = undefined;
 					setState(undefined);
 					setConnectionError(String(reason));

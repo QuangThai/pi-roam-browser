@@ -157,6 +157,7 @@ export function LiveCSS({ tab, selection, info, url, run, onSend, onPreview }: P
 									type="text"
 									spellCheck={false}
 									aria-label={label}
+									title={value}
 									value={value}
 									maxLength={128}
 									disabled={sending}

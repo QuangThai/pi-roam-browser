@@ -4,7 +4,7 @@ Measured on 2026-12-26 against 5eebb49 and the tab-title cache on browser-workfl
 
 ## Method
 
-Use the local HTTP fixture from `test/engine.test.ts` at 1280 x 800. Request engine state with the last received revision every 67 ms for 3.2 seconds per sample. Start on a static page, then animate its background between red and blue using a one-second alternating CSS animation. Open eight more local pages, observe the active static page, close those eight and wait 1.2 seconds. Repeat the eight-tab cycle once. Close the engine and check its Chrome descendants after one second.
+Use the local HTTP fixture from `test/fixture.ts` at 1280 x 800. Request engine state with the last received revision every 67 ms for 3.2 seconds per sample. Start on a static page, then animate its background between red and blue using a one-second alternating CSS animation. Open eight more local pages, observe the active static page, close those eight and wait 1.2 seconds. Repeat the eight-tab cycle once. Close the engine and check its Chrome descendants after one second.
 
 The harness measured engine response time and base64 JPEG bytes before transport. The cadence was fixed for comparison. The real pane now reduces polling from 15 Hz to 4 Hz after 1.2 seconds without a fresh frame or interaction, unless Pi is active. That idle reduction is separate from the engine measurements below.
 
@@ -42,3 +42,29 @@ On Windows, compared 2288b46 with browser-experience using the same fixed 67 ms 
 | Chrome descendants after engine shutdown | 0 | 0 |
 
 The second nine-tab cycle had slower reads and the first cleanup sample retained two extra processes after 1.2 seconds. The second cleanup returned to nine processes. These samples show similar streaming throughput and no retained Chrome processes at shutdown. More repetitions are needed to quantify CPU or memory changes and long-session stability.
+
+
+## Phase 7 - Windows, 2026-12-26
+
+Run `npm run benchmark` with Chromium installed and Python with psutil available as `python`. It starts a disposable browser on the local fixture, checks available memory before opening each new tab and stops below 750 MiB free. The browser stays open as the tab count grows. Each sample lasts about 3.2 seconds. Only the selected tab animates or receives mouse moves from the agent command path. The idle polling interval is 250 ms and active polling uses 67 ms. The first poll includes a full frame.
+
+CPU is Node plus live Chrome descendants as a percentage of one logical core. Processes exiting during the interval can skew this estimate. Summed Chrome working sets include shared pages. State times are means at the engine boundary. Payload is base64 JPEG before transport. The agent sample excludes model inference.
+
+| Tabs | Mode | Chrome processes | MiB | CPU % | State ms | Frames/s | kB/s |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | idle | 8 | 548 | 24 | 7.35 | 0.3 | 4 |
+| 1 | animation | 8 | 550 | 91 | 0.44 | 14.2 | 189 |
+| 1 | agent | 8 | 549 | 5 | 0.29 | 0.9 | 12 |
+| 5 | idle | 12 | 875 | 1 | 1.05 | 0.3 | 4 |
+| 5 | animation | 12 | 870 | 98 | 0.37 | 14.2 | 185 |
+| 5 | agent | 12 | 822 | 5 | 0.30 | 0.6 | 8 |
+| 10 | idle | 17 | 1179 | 18 | 3.36 | 0.3 | 4 |
+| 10 | animation | 17 | 1175 | 49 | 0.37 | 14.2 | 187 |
+| 10 | agent | 17 | 1138 | 7 | 0.59 | 0.9 | 12 |
+| 20 | idle | 27 | 1815 | 4 | 1.70 | 0.3 | 4 |
+| 20 | animation | 27 | 1779 | 105 | 0.72 | 14.2 | 186 |
+| 20 | agent | 27 | 1778 | 7 | 0.61 | 0.6 | 8 |
+
+Single-tab dispatch and time to the next observed frame were 10 / 44 ms for click, 44 / 116 ms for fill and 2 / 32 ms for scroll. These are single observations using a 10 ms polling loop. They do not measure the time until the UI paints. Scroll additionally checks the reported offset. One second after shutdown there were zero Chrome descendants.
+
+An earlier run before the stream changes had 1,802 MiB at 20 idle tabs, 14.2 animated frames/s and 187 kB/s at one tab. The first run after the changes had 1,812 MiB at 20 idle tabs and 14.2 frames/s at 186 kB/s. Single-tab animation CPU varied from 28% to 121% across those runs. This sample supports similar frame throughput, with no demonstrated overall CPU or RAM improvement. A longer repeated run with representative project pages would be needed to assess memory growth or tail latency.

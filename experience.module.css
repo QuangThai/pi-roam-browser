@@ -8,7 +8,7 @@
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
-	box-shadow: var(--semantic-shadow-popup);
+	box-shadow: var(--semantic-shadow-popup, 0 10px 36px rgb(0 0 0 / 18%));
 }
 .dialog[open] {
 	display: flex;
@@ -18,7 +18,7 @@
 	width: min(1180px, 94vw);
 }
 .dialog::backdrop {
-	background: rgb(0 0 0 / 30%);
+	background: rgb(0 0 0 / 25%);
 }
 .dialog header,
 .dialog footer,
@@ -31,7 +31,8 @@
 }
 .dialog header,
 .dialog footer {
-	padding: 12px 16px;
+	padding: var(--gutter) 1rem;
+	overflow-wrap: anywhere;
 }
 .dialog header {
 	justify-content: space-between;
@@ -43,7 +44,6 @@
 }
 .dialog :is(strong, h4) {
 	font: var(--semantic-typography-ui-label);
-	font-weight: 500;
 }
 .dialog h4 {
 	margin: 16px 0 4px;
@@ -57,7 +57,8 @@
 	color: var(--semantic-color-text-negative);
 }
 .content {
-	padding: 16px;
+	padding: 1rem;
+	min-height: 0;
 	overflow: auto;
 	overscroll-behavior: contain;
 	overflow-wrap: anywhere;
@@ -76,8 +77,14 @@
 	color: inherit;
 }
 .content textarea {
+	border: 1px solid var(--line);
 	height: 36vh;
 	resize: vertical;
+}
+@media (max-width: 47.99rem) {
+	.content textarea {
+		font-size: max(1rem, 16px);
+	}
 }
 .request,
 .dialog :where(header) button,
@@ -93,6 +100,11 @@
 .dialog :where(header) button {
 	display: flex;
 	padding: 4px;
+	border-radius: var(--radius);
+}
+.dialog :where(header) button svg {
+	width: var(--semantic-dimension-size-icon, 1rem);
+	height: var(--semantic-dimension-size-icon, 1rem);
 }
 .request {
 	display: block;
@@ -103,7 +115,7 @@
 	padding: 4px 0;
 }
 .request:hover,
-.options button:hover,
+.options button:enabled:hover,
 .dialog :where(header) button:hover {
 	background: var(--hover);
 }
@@ -117,6 +129,10 @@
 	border-radius: var(--radius);
 	padding: 4px 8px;
 	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+}
+.options button[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-information, var(--accent));
 }
 .options button:disabled {
 	cursor: default;
@@ -141,6 +157,10 @@
 	text-align: left;
 	padding: 0;
 	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+}
+.devices button:focus-visible {
+	outline-offset: 3px;
 }
 .devices small {
 	display: block;
@@ -154,8 +174,13 @@
 	border: 1px solid var(--line);
 	box-sizing: border-box;
 }
+.devices:not([data-count="1"]) img {
+	width: auto;
+	max-width: 100%;
+	max-height: 52vh;
+}
 .compare {
-	padding: 8px 12px 0;
+	padding: 8px var(--gutter) 0;
 }
 dialog [data-comparing="true"][data-full] {
 	display: grid;
@@ -186,5 +211,10 @@ dialog [data-comparing="true"][data-full] img {
 	}
 	.devices button:only-child {
 		grid-column: 1 / -1;
+	}
+}
+@media (max-width: 24rem) {
+	.devices[data-count] {
+		grid-template-columns: minmax(0, 1fr);
 	}
 }

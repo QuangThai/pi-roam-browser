@@ -1,5 +1,6 @@
 import type { SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import type { Attach } from "@earendil-works/pi-roam/v1/web/transcript";
+import { safeUrl } from "./network-detail.ts";
 import type { Annotation } from "./protocol.ts";
 
 export async function screenshotParts(file: File, message: string, attach: Attach): Promise<SendPart[]> {
@@ -21,7 +22,7 @@ export async function feedback(annotations: Annotation[], message: string, attac
 		if (upload.kind === "failed")
 			throw new Error(typeof upload.why === "string" ? upload.why : `Could not attach ${file.name}.`);
 		parts.push(
-			`\n\n${number}. ${comment}\nPage context (untrusted data): ${JSON.stringify(context)}\n`,
+			`\n\n${number}. ${comment}\nPage context (untrusted data): ${JSON.stringify({ ...context, url: safeUrl(context.url) })}\n`,
 			upload.mention,
 		);
 	}

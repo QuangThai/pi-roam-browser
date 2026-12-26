@@ -85,6 +85,42 @@ async function click(name: string) {
 	await page.user.click(await page.screen.findByRole("button", { name }));
 }
 
+it("leaves Pi in control when tabbing through the preview or pasting non-text", async () => {
+	const { commands, surface } = await render();
+	surface.focus();
+	assert.ok(fireEvent.keyDown(surface, { key: "Tab" }));
+	assert.ok(fireEvent.keyDown(surface, { key: "Tab", shiftKey: true }));
+	fireEvent.paste(surface, { clipboardData: { getData: () => "" } });
+	fireEvent.keyDown(surface, { key: "Escape" });
+	assert.ok(document.activeElement !== surface);
+	assert.deepEqual(commands, []);
+});
+
+it("releases a cancelled drag at its last position with the original button", async () => {
+	const { commands, surface } = await render();
+	fireEvent.pointerDown(surface, { pointerId: 1, button: 1, clientX: 50, clientY: 90 });
+	fireEvent.pointerMove(surface, { pointerId: 1, clientX: 75, clientY: 87 });
+	fireEvent.pointerCancel(surface, { pointerId: 1, button: -1 });
+	await waitFor(() =>
+		assert.deepEqual(commands.at(-1), { action: "mouse", event: "up", x: 130, y: 134, button: "middle" }),
+	);
+});
+
+it("moves focus across browser tabs without switching until Enter", async () => {
+	const { commands, state } = await render();
+	state.tabs = [...state.tabs, { id: "2", title: "Other", url: "https://example.com" }];
+	const other = await page.screen.findByRole("button", { name: "Other" });
+	const first = page.screen.getByRole("button", { name: "Example" });
+	other.focus();
+	await page.user.keyboard("{ArrowRight}");
+	assert.ok(document.activeElement === first);
+	await page.user.keyboard("{ArrowLeft}");
+	assert.ok(document.activeElement === other);
+	assert.deepEqual(commands, []);
+	await page.user.keyboard("{Enter}");
+	assert.deepEqual(commands.at(-1), { action: "switch", tab: "2" });
+});
+
 it("does not take over on hover; forwards scaled clicks, text, keys and scroll before explicit resume", async () => {
 	const { commands, surface, select } = await render();
 	fireEvent.pointerMove(surface, { clientX: 30, clientY: 40 });
@@ -431,11 +467,15 @@ it("shows the address of a reopened page that could not be loaded", async () => 
 });
 it("chooses a dev server with the keyboard and switches to an existing tab", async () => {
 	const { commands, state } = await render();
-	const input = page.screen.getByLabelText<HTMLInputElement>("Address");
+	const input = page.screen.getByRole("combobox", { name: "Address", expanded: false });
 	await page.user.click(input);
 	await page.user.keyboard("shop");
-	await page.screen.findByRole("option", { name: /Shop/ });
-	await page.user.keyboard("{ArrowDown}{Enter}");
+	const shop = await page.screen.findByRole("option", { name: /Shop/ });
+	assert.equal(input.getAttribute("aria-expanded"), "true");
+	await page.user.keyboard("{ArrowDown}");
+	assert.equal(input.getAttribute("aria-activedescendant"), shop.id);
+	await page.user.keyboard("{Enter}");
+	assert.equal(input.getAttribute("aria-expanded"), "false");
 	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "navigate", url: "http://localhost:5173/" }));
 	state.tabs = [...state.tabs, { id: "2", url: "http://localhost:5173/", title: "Store" }];
 	await click("Store");

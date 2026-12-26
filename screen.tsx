@@ -121,9 +121,10 @@ export function Screen({
 	const popup = usePopup();
 	const container = usePopupContainer();
 	const clicked = useRef<Point>({ x: 0, y: 0 });
-	const start = useRef<Point | null>(null);
+	const start = useRef<{ id: number; origin: Point; last: Point; button: "left" | "middle" | "right" } | null>(null);
 	const [selection, setSelection] = useState<Region>();
 	function pointer(event: PointerEvent<HTMLDivElement>, phase: "down" | "move" | "up") {
+		if (start.current && start.current.id !== event.pointerId) return;
 		if (phase === "down" && !mode && opensMenu(event)) return;
 		// Hover menus and tooltips should work without seizing control from Pi.
 		if (phase !== "down" && !start.current && !(human && !mode && phase === "move")) return;
@@ -131,15 +132,17 @@ export function Screen({
 		if (phase === "down") {
 			event.currentTarget.focus({ preventScroll: true });
 			event.currentTarget.setPointerCapture?.(event.pointerId);
-			start.current = at;
-		}
-		if (!mode) {
 			const button = event.button === 2 ? "right" : event.button === 1 ? "middle" : "left";
+			start.current = { id: event.pointerId, origin: at, last: at, button };
+		}
+		if (start.current) start.current.last = at;
+		if (!mode) {
+			const button = start.current?.button ?? "left";
 			action({ action: "mouse", event: phase, ...at, button });
 		} else if (mode === "inspect") {
 			if (phase === "up") action({ action: "inspect", ...at });
 		} else {
-			const region = rectangle(start.current!, at);
+			const region = rectangle(start.current!.origin, at);
 			if (phase === "up") {
 				action({ action: "annotate", ...(region.width > 3 && region.height > 3 ? region : at) });
 				setSelection(undefined);
@@ -168,6 +171,7 @@ export function Screen({
 							<div
 								role="application"
 								aria-label="Interactive browser"
+								aria-description={mode ? undefined : "Press Escape to leave the preview."}
 								// biome-ignore lint/a11y/noNoninteractiveTabindex: the streamed remote application receives keyboard input here.
 								tabIndex={0}
 								className={styles.input}
@@ -176,7 +180,10 @@ export function Screen({
 								onPointerMove={(e) => pointer(e, "move")}
 								onPointerUp={(e) => pointer(e, "up")}
 								onPointerCancel={(e) => {
-									if (!mode) pointer(e, "up");
+									const drag = start.current;
+									if (!drag || drag.id !== e.pointerId) return;
+									// A cancelled pointer may report button -1 and coordinates (0, 0).
+									if (!mode) action({ action: "mouse", event: "up", ...drag.last, button: drag.button });
 									start.current = null;
 									setSelection(undefined);
 								}}
@@ -192,7 +199,16 @@ export function Screen({
 								onKeyDown={(e) => {
 									// The pane's own keys go on to Pi, which runs them. Every other key is the page's.
 									if (mode || isShortcut(e.nativeEvent)) return;
-									if (e.key === "Escape") e.currentTarget.blur();
+									// Tabbing through the pane should not take control from Pi.
+									if (!human && e.key === "Tab") return;
+									if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+										e.currentTarget.blur();
+										if (!human) {
+											e.preventDefault();
+											e.stopPropagation();
+											return;
+										}
+									}
 									const command = keyCommand(e);
 									if (command) {
 										e.preventDefault();
@@ -203,7 +219,8 @@ export function Screen({
 								onPaste={(e) => {
 									if (!mode) {
 										e.preventDefault();
-										action({ action: "type", text: e.clipboardData.getData("text/plain") });
+										const text = e.clipboardData.getData("text/plain");
+										if (text) action({ action: "type", text });
 									}
 								}}
 							/>

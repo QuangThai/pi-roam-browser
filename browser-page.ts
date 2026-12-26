@@ -98,15 +98,29 @@ function describeElement({ x, y, expected }: Point & { expected?: string }) {
 		node = parent;
 	}
 	const selector = path.join(" > ");
+	// Inspection can be sent to chat. Bound the walk and omit editable and hidden subtrees.
+	const omit = "script,style,template,noscript,textarea,select,[contenteditable],[hidden]";
+	let text = "";
+	if (!element.closest(omit)) {
+		const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+			acceptNode(node) {
+				return node instanceof Element && node.matches(omit) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+			},
+		});
+		for (let i = 0; i < 2000 && text.length < 300; i++) {
+			const child = walker.nextNode();
+			if (!child) break;
+			if (child.nodeType === Node.TEXT_NODE) text += child.nodeValue?.slice(0, 300 - text.length) ?? "";
+		}
+	}
 	let html: string | undefined;
 	if (expected !== undefined) {
 		if (selector !== expected) throw new Error("The element changed. Select it again.");
 		// Export only on explicit request, excluding form state, scripts and inline event handlers.
-		if (element.matches("script,style,template,noscript")) throw new Error("Choose a visible element.");
+		if (element.closest(omit)) throw new Error("Choose a visible element.");
 		const copy = element.cloneNode(true) as Element;
-		for (const child of copy.querySelectorAll("script,style,template,noscript")) child.remove();
+		for (const child of copy.querySelectorAll(omit)) child.remove();
 		for (const item of [copy, ...copy.querySelectorAll("*")]) {
-			if (item.matches("textarea,[contenteditable]")) item.replaceChildren();
 			for (const attr of [...item.attributes]) {
 				if (/^(on|data-)|^(value|checked|selected|srcdoc|nonce)$/i.test(attr.name)) item.removeAttribute(attr.name);
 			}
@@ -142,7 +156,7 @@ function describeElement({ x, y, expected }: Point & { expected?: string }) {
 		classes: element.getAttribute("class"),
 		role: element.getAttribute("role"),
 		label: element.getAttribute("aria-label"),
-		text: element.textContent?.trim().slice(0, 300),
+		text: text.trim(),
 	};
 	return {
 		html,

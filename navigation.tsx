@@ -42,7 +42,7 @@ export function Tabs({ state, act, onNewTab }: Pick<ToolbarProps, "state" | "act
 	}, [order, state.active]);
 	if (state.tabs.length < 2 && !state.tabs[0]?.pinned) return null;
 	return (
-		<ul className={styles.tabs} ref={strip}>
+		<ul className={styles.tabs} ref={strip} aria-label="Browser tabs">
 			{state.tabs.map((tab, index) => (
 				<PageTab key={tab.id} {...{ state, act, index, drag }} />
 			))}
@@ -114,6 +114,32 @@ function PageTab({
 					type="button"
 					title={tab.pinned ? `Pinned: ${url}` : url}
 					aria-current={tab.id === state.active}
+					onKeyDown={(e) => {
+						if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+						const count = state.tabs.length;
+						let next: number;
+						switch (e.key) {
+							case "ArrowLeft":
+								next = (index + count - 1) % count;
+								break;
+							case "ArrowRight":
+								next = (index + 1) % count;
+								break;
+							case "Home":
+								next = 0;
+								break;
+							case "End":
+								next = count - 1;
+								break;
+							default:
+								return;
+						}
+						e.preventDefault();
+						e.currentTarget
+							.closest("ul")
+							?.querySelectorAll<HTMLButtonElement>("button[aria-current]")
+							[next]?.focus();
+					}}
 					onClick={() => act({ action: "switch", tab: tab.id })}
 				>
 					{tab.icon ? (
@@ -358,6 +384,8 @@ function Address({
 			<input
 				ref={input}
 				aria-label="Address"
+				role="combobox"
+				aria-expanded={matches.length > 0}
 				aria-autocomplete="list"
 				aria-controls={matches.length ? id : undefined}
 				aria-activedescendant={index >= 0 ? id + index : undefined}
@@ -366,7 +394,7 @@ function Address({
 				spellCheck={false}
 				inputMode="url"
 				title={focused ? undefined : current}
-				value={draft ?? (focused ? current : shortUrl(current))}
+				value={focused ? (draft ?? current) : shortUrl(current)}
 				onMouseDown={(event) => {
 					if (focused) return;
 					event.preventDefault();
@@ -387,7 +415,8 @@ function Address({
 					setDraft(event.target.value);
 				}}
 				onKeyDown={(event) => {
-					if (event.nativeEvent.isComposing) return;
+					if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+						return;
 					if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
 						event.preventDefault();
 						const next = event.key === "ArrowDown" ? index + 1 : index < 0 ? -1 : index - 1;

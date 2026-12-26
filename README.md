@@ -60,9 +60,9 @@ Drag the divider to change the page's actual viewport. Click the dimensions in t
 
 ## Before you sign in
 
-**Use test accounts.** Conversations have separate tabs but share a project's sign-ins and site storage. The conversation picker switches between the main agent and its subagents. A session without a project has its own profile. After 30 minutes without interaction Chromium closes. With restore enabled, its web tabs reopen at the next action, or with **Reopen** in the empty pane, and after Pi Roam restarts. Each loads again once you look at it, without its history, scroll position or unsent forms. Tab addresses and site data stay in `quangthai.browser/` under Pi's data directory.
+**Use test accounts.** Conversations have separate tabs but share a project's sign-ins and site storage. The conversation picker switches between the main agent and its subagents. A session without a project has its own profile. After 30 minutes without interaction Chromium closes. With restore enabled, its web tabs reopen at the next action, or with **Reopen** in the empty pane, and after Pi Roam restarts. Each loads again once you look at it, without its history, scroll position or unsent forms. Restored tab URLs omit HTTP usernames and passwords but keep queries and fragments, which may contain sensitive data. Tab addresses and site data stay in `quangthai.browser/` under Pi's data directory.
 
-**Check the whole screen before sending.** Each comment includes a full viewport JPEG, the URL, coordinates and available DOM and style details. Previously sent messages can be seen if you share the session later.
+**Check the whole screen before sending.** Each comment includes a full viewport JPEG, the web origin and path, coordinates and available DOM and style details. Previously sent messages can be seen if you share the session later.
 
 Takeover pauses browser tools, not scripts already running or other tools such as the shell. Read the [security boundaries and private reporting instructions](SECURITY.md) before using authenticated sites.
 

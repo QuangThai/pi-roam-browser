@@ -30,6 +30,14 @@ function web(value: string) {
 }
 export type SavedTab = Static<typeof SavedTab>;
 
+// Restore routes (including SPA fragments), never embedded HTTP credentials.
+function restorable(tabs: SavedTab[]): SavedTab[] {
+	return tabs.flatMap((tab) => {
+		const url = web(tab.url);
+		return url ? [{ ...tab, url: url.href }] : [];
+	});
+}
+
 /** Conversations are never reported as deleted, so only the ones used last are kept. */
 const KEPT = 100;
 
@@ -127,11 +135,7 @@ export class SavedTabs {
 					rows = data.settings.restore ? tabs : [];
 				} else return;
 				this.written = text;
-				for (const { conversation, tabs } of rows)
-					this.conversations.set(
-						conversation,
-						tabs.filter((tab) => isWebPage(tab.url)),
-					);
+				for (const { conversation, tabs } of rows) this.conversations.set(conversation, restorable(tabs));
 			})
 			.catch(() => {})
 			.finally(() => {
@@ -147,7 +151,8 @@ export class SavedTabs {
 	set(conversation: string, tabs: SavedTab[]) {
 		if (!this.settings.restore) return;
 		this.conversations.delete(conversation);
-		if (tabs.length) this.conversations.set(conversation, tabs);
+		const cleaned = restorable(tabs);
+		if (cleaned.length) this.conversations.set(conversation, cleaned);
 		for (const oldest of this.conversations.keys()) {
 			if (this.conversations.size <= KEPT) break;
 			this.conversations.delete(oldest);

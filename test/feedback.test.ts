@@ -5,7 +5,7 @@ import { defineMentionType, mentionPart } from "@earendil-works/pi-roam/v1/menti
 import { feedback } from "../feedback.ts";
 
 const note = {
-	url: "https://example.org/",
+	url: "https://user:private@example.org/page?token=private#private",
 	viewport: { width: 800, height: 600 },
 	region: { x: 4, y: 8, width: 300, height: 50 },
 	comment: "Use a narrower heading",
@@ -31,6 +31,8 @@ it("pairs each comment with its own image attachment, not inline base64", async 
 	assert.deepEqual(files, ["/9j/", "/9j/AA=="]);
 	assert.equal(parts[0], "Review both");
 	assert.match(String(parts[1]), /1\. Use a narrower heading/);
+	assert.doesNotMatch(JSON.stringify(parts), /private/);
+	assert.ok(String(parts[1]).includes("https://example.org/page"));
 	assert.match(String(parts[1]), /"element":"h1"/);
 	assert.match(String(parts[1]), /"color":"red"/);
 	assert.match(String(parts[3]), /2\. Adjust the color/);

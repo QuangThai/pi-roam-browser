@@ -1,12 +1,14 @@
 # Security
 
-The server stores bookmarks, history, device sizes, preferences and open tabs in a project file beside the Chromium profile. Only the owner can manage the library. Bookmarks are shared within the project and retain titles, query strings and fragments. The URL's username and password are removed. History includes main-frame visits by Pi and the owner and is shown per conversation. It retains the origin, path and visit time, omitting credentials, query strings and fragments. Paths may contain secrets. Turn off recording in Browser settings and clear existing history separately. Clearing this list leaves bookmarks, saved tabs and Chromium profile data intact.
+The server stores bookmarks, history, device sizes, preferences and open tabs in a project file beside the Chromium profile. Only the owner can manage the library. Bookmarks are shared within the project. Bookmarks and restored tabs retain titles, query strings and fragments. The URL's username and password are removed. History includes main-frame visits by Pi and the owner and is shown per conversation. It retains the origin, path and visit time, omitting credentials, query strings and fragments. Paths may contain secrets. Turn off recording in Browser settings and clear existing history separately. Clearing this list leaves bookmarks, saved tabs and Chromium profile data intact.
 
 The pane also keeps up to 10 manually closed URLs in memory for reopening until the view unmounts. A hidden pane may remain mounted. Icons are rendered in Chromium from declared same-origin or inline images and passed to the pane as small PNGs.
 
 The viewer's activity cue contains an action kind, sequence number, completion flag and optional geometry. It excludes selectors, keys, input values, page text and file names. Cues are transient and never drawn into Chromium or screenshots. The underlying page can still display sensitive information.
 
 Chat links open only on a user gesture. Local addresses resolve on the Pi Roam host. Check the destination before opening a link in a signed-in browser profile.
+
+Annotation metadata includes the page origin and path. The element description skips text inside editable fields, scripts and elements with the hidden attribute. Visible content, labels, selectors, paths and the full viewport JPEG can still contain sensitive data.
 
 The PNG capture command is owner-only. The viewer receives the whole viewport before cropping a region locally. Only the selected crop is attached when sending a region. Check the preview for sensitive content, including offscreen content in full-page captures. Saving and copying send the image to the viewer's device. Send to Chat submits it to the conversation.
 

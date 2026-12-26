@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -34,4 +34,18 @@ test("upgrades legacy tab files without losing tabs and excludes URL credentials
 		next.library("chat", { action: "bookmark", title: "Bad", url: "file:///test", remove: false }),
 		/web pages/,
 	);
+});
+
+test("tab storage strips HTTP credentials on save and legacy restore", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "pi-library-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const path = join(root, "tabs.json");
+	const entry = { id: "one", title: "Page", url: "https://user:private@example.org/app?q=1#route" };
+	await writeFile(path, JSON.stringify([{ conversation: "main", tabs: [entry] }]));
+	const store = new SavedTabs(path);
+	await store.load();
+	assert.equal(store.get("main")[0].url, "https://example.org/app?q=1#route");
+	store.set("other", [entry]);
+	await store.write();
+	assert.doesNotMatch(await readFile(path, "utf8"), /user:private/);
 });

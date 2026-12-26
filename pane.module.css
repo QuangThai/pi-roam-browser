@@ -493,6 +493,17 @@
 .status[data-control="human"] > output {
 	color: var(--semantic-color-text-warning);
 }
+.status > output > span + span {
+	display: none;
+}
+@container (max-width: 310px) {
+	.status > output > span:first-child {
+		display: none;
+	}
+	.status > output > span + span {
+		display: inline;
+	}
+}
 .quiet {
 	display: inline-flex;
 	flex: none;
@@ -850,6 +861,9 @@
 .identity {
 	border-bottom: 1px solid var(--line);
 }
+.filters {
+	padding-inline-start: var(--gutter);
+}
 .filters input,
 .filters select {
 	box-sizing: border-box;
@@ -873,6 +887,8 @@
 	padding: 4px 6px;
 }
 .devActions {
+	--action-inset: 8px;
+	padding-inline: var(--action-inset);
 	flex-wrap: wrap;
 	border-top: 1px solid var(--line);
 }
@@ -883,6 +899,8 @@
 }
 .devActions small,
 .devActions output {
+	box-sizing: border-box;
+	padding-inline-start: calc(var(--gutter) - var(--action-inset));
 	font: var(--meta);
 	font-variant-numeric: tabular-nums;
 }
@@ -954,7 +972,10 @@
 @container (max-width: 365px) {
 	.panel .panelHead > button[aria-pressed] {
 		padding-inline: 4px;
-		font-size: 0.8125rem;
+		font: var(--meta);
+	}
+	.panel .panelHead > button[aria-pressed="true"] {
+		font-weight: var(--semantic-font-weight-ui-selected, 500);
 	}
 	.status {
 		font: var(--meta);
@@ -971,7 +992,7 @@
 	}
 	.devActions {
 		gap: 2px;
-		padding-inline: 5px;
+		--action-inset: 5px;
 	}
 }
 @container (max-width: 330px) {
@@ -1143,9 +1164,10 @@
 .cssGrid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 8px var(--gutter);
+	gap: 0.375rem var(--gutter);
 	padding: 6px var(--gutter);
-	max-height: 14rem;
+	/* Three complete rows at the theme's standard input size. */
+	max-height: 11.5rem;
 	min-height: 70px;
 	overflow: auto;
 	overscroll-behavior: contain;
@@ -1188,4 +1210,44 @@
 .cssGrid input[type="color"] {
 	width: 24px;
 	cursor: pointer;
+}
+
+/* Match metadata and selected labels to the host typography scale. */
+.servers small,
+.libraryBody > small,
+.preferences small {
+	font: var(--meta);
+}
+.servers small,
+.custom input,
+.libraryBody .deviceForm input[type="number"] {
+	font-variant-numeric: tabular-nums;
+}
+.tabs > li[data-active="true"] > button:first-child,
+.choice[aria-pressed="true"],
+.panelHead > button[aria-pressed="true"] {
+	font-weight: var(--semantic-font-weight-ui-selected, 500);
+}
+.properties,
+.cssGrid {
+	scroll-padding-block: 0.5rem;
+}
+
+@container (min-width: 540px) {
+	.cssGrid {
+		max-height: 14rem;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+@container (min-width: 640px) {
+	.properties {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: calc(2 * var(--gutter));
+	}
+}
+
+.input:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
 }
