@@ -14,7 +14,7 @@ import { browserPlugin } from "./plugin.ts";
 
 const switches = browserPlugin.thingValue(BrowserToolsKind, "switches", {
 	...switchesValue(BROWSER_SWITCHES),
-	version: 2,
+	version: 3,
 	migrate: migrateBrowserSwitches,
 });
 const present = allow({});

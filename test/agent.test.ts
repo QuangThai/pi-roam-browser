@@ -1,7 +1,54 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import type { TabCheck } from "../protocol.ts";
 import { fixture } from "./fixture.ts";
+
+test("batch checks stay read-only, scoped and bound to the original pages", async (t) => {
+	const { url, run, state, human, engine, start, folder, requests } = await fixture(t);
+	await run({ action: "navigate", url: `${url}?secret=private-value` });
+	const first = (await state()).active;
+	await run({ action: "new", url: `${url}other` });
+	const second = (await state()).active;
+	const targets = [{ tab: first }, { tab: second }];
+	const cmd = { action: "checks", targets } as const;
+	await human({ action: "agentControl", readOnly: true });
+	const rows = (await run(cmd)).result as TabCheck[];
+	assert.deepEqual(
+		rows.map((r) => r.tab),
+		[first, second],
+	);
+	assert.ok(rows.every((r) => "report" in r));
+	assert.doesNotMatch(JSON.stringify(rows), /private-value|127\.0\.0\.1|Browser test/);
+	assert.equal((await state()).active, second);
+	assert.equal((await state()).control, "idle");
+	await assert.rejects(run({ ...cmd, targets: [] }), /distinct/);
+	await assert.rejects(run({ ...cmd, targets: [targets[0], targets[0]] }), /distinct/);
+	await assert.rejects(
+		run({ ...cmd, targets: Array.from({ length: 9 }, (_, i) => ({ tab: String(i) })) }),
+		/distinct/,
+	);
+	assert.deepEqual(
+		(await run(cmd, { conversation: "different" })).result,
+		targets.map((t) => ({ ...t, reason: "Tab unavailable" })),
+	);
+	await human({ action: "agentControl", readOnly: false });
+	await run({ action: "navigate", url: `${url}changed` });
+	const recheck = rows.map((row) => ({ tab: row.tab, pageId: "report" in row ? row.report.pageId : undefined }));
+	const again = (await run({ ...cmd, targets: recheck })).result as TabCheck[];
+	assert.ok("report" in again[0] && "reason" in again[1]);
+	await human({ action: "takeover" });
+	await assert.rejects(run(cmd), /human control/);
+	await assert.rejects(human(cmd), /human control/);
+	await engine.close();
+	const next = start();
+	const scope = { folder, project: "project", conversation: "main", agent: false };
+	await next.run(scope, { action: "state" });
+	requests.length = 0;
+	const restored = (await next.run(scope, cmd)).result as TabCheck[];
+	assert.deepEqual(restored[0], { tab: first, reason: "Sleeping" });
+	assert.ok(!requests.some((path) => path?.includes("private-value")));
+});
 
 test("Pi targets a field and button from a scoped read and waits for a visible result", async (t) => {
 	const { url, run, human, evaluate, state } = await fixture(t);

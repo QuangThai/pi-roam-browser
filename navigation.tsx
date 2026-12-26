@@ -14,6 +14,7 @@ import {
 	OpenInNewIcon,
 	PublicIcon,
 	RefreshIcon,
+	SearchIcon,
 	SettingsIcon,
 	UploadFileIcon,
 	useCommand,
@@ -23,28 +24,36 @@ import {
 import { type RefObject, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { externalUrl, shortUrl, toUrl } from "./address.ts";
 import { IconAction, usePopupContainer } from "./controls.tsx";
+import type { DevTool } from "./devtools.tsx";
+import { Palette } from "./palette.tsx";
 import styles from "./pane.module.css";
-import type { BrowserState, Library, LocalServer } from "./protocol.ts";
+import type { BrowserState, Library, LocalServer, Workspace } from "./protocol.ts";
 import { shortcuts } from "./shortcuts.ts";
+import { tabActions } from "./tab-actions.ts";
+import gs from "./tab-groups.module.css";
 import type { Act, Run } from "./use-browser.ts";
 
 /** Pi's own row of tabs already names the pane, so the pages' tabs only take a row when there is a choice. */
-export function Tabs({ state, act, onNewTab }: Pick<ToolbarProps, "state" | "act" | "onNewTab">) {
+export function Tabs({ state, act, onNewTab, onGroup }: Pick<ToolbarProps, "state" | "act" | "onNewTab" | "onGroup">) {
 	const keys = useCommandKeys(shortcuts.newTab);
 	const strip = useRef<HTMLUListElement>(null);
 	const drag = useRef<string | undefined>(undefined);
-	const order = state.tabs.map((t) => t.id).join(",");
+	const visible = state.tabs.filter((t) => !t.group?.collapsed || t.id === state.active || t.pinned);
+	const order = visible.map((t) => t.id).join(",");
 	useLayoutEffect(() => {
 		if (order && state.active)
 			strip.current
 				?.querySelector('[data-active="true"]')
 				?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	}, [order, state.active]);
-	if (state.tabs.length < 2 && !state.tabs[0]?.pinned) return null;
+	if (state.tabs.length < 2 && !state.tabs[0]?.pinned && !state.tabs[0]?.group) return null;
 	return (
 		<ul className={styles.tabs} ref={strip} aria-label="Browser tabs">
-			{state.tabs.map((tab, index) => (
-				<PageTab key={tab.id} {...{ state, act, index, drag }} />
+			{visible.map((tab, visibleIndex) => (
+				<PageTab
+					key={tab.id}
+					{...{ state, act, index: state.tabs.indexOf(tab), visibleIndex, count: visible.length, drag, onGroup }}
+				/>
 			))}
 			<li>
 				<IconAction label="New tab" keys={keys} onClick={onNewTab}>
@@ -59,11 +68,17 @@ function PageTab({
 	state,
 	act,
 	index,
+	visibleIndex,
+	count,
+	onGroup,
 	drag,
 }: {
 	state: BrowserState;
 	act: Act;
 	index: number;
+	visibleIndex: number;
+	count: number;
+	onGroup: ToolbarProps["onGroup"];
 	drag: RefObject<string | undefined>;
 }) {
 	const popup = usePopup();
@@ -71,18 +86,16 @@ function PageTab({
 	const tab = state.tabs[index];
 	const url = tab.failed ?? tab.url;
 	const label = tab.title || shortUrl(url) || "New tab";
-	const status = [tab.pinned && "Pinned", tab.sleeping && "Sleeping"].filter(Boolean).join(", ");
+	const status = [tab.group?.name, tab.pinned && "Pinned", tab.sleeping && "Sleeping"].filter(Boolean).join(", ");
 	const close = () => act({ action: "close", tab: tab.id });
-	function closeGroup(right: boolean) {
-		const targets = state.tabs.filter((other, i) => !other.pinned && other.id !== tab.id && (!right || i > index));
-		if (targets.some((t) => t.id === state.active)) act({ action: "switch", tab: tab.id });
-		for (const t of targets) act({ action: "close", tab: t.id });
-	}
+	const { duplicate, closeGroup } = tabActions(state, act, index);
 	return (
 		<ContextMenu.Root popup={popup}>
 			<ContextMenu.Trigger
 				render={
 					<li
+						className={tab.group ? gs.member : undefined}
+						data-color={tab.group?.color}
 						data-pinned={tab.pinned || undefined}
 						data-active={tab.id === state.active}
 						draggable
@@ -119,14 +132,14 @@ function PageTab({
 					aria-current={tab.id === state.active}
 					onKeyDown={(e) => {
 						if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-						const count = state.tabs.length;
+
 						let next: number;
 						switch (e.key) {
 							case "ArrowLeft":
-								next = (index + count - 1) % count;
+								next = (visibleIndex + count - 1) % count;
 								break;
 							case "ArrowRight":
-								next = (index + 1) % count;
+								next = (visibleIndex + 1) % count;
 								break;
 							case "Home":
 								next = 0;
@@ -170,11 +183,10 @@ function PageTab({
 			<ContextMenu.Portal container={container}>
 				<ContextMenu.Positioner>
 					<ContextMenu.Popup>
-						<ContextMenu.Item
-							onClick={() => act({ action: "new", url: /^https?:/i.test(url) ? url : undefined })}
-						>
-							Duplicate tab
+						<ContextMenu.Item onClick={() => onGroup(tab.id)}>
+							{tab.group ? "Edit tab group" : "New tab group"}
 						</ContextMenu.Item>
+						<ContextMenu.Item onClick={duplicate}>Duplicate tab</ContextMenu.Item>
 						<ContextMenu.Item onClick={() => act({ action: "pin", tab: tab.id, pinned: !tab.pinned })}>
 							{tab.pinned ? "Unpin tab" : "Pin tab"}
 						</ContextMenu.Item>
@@ -191,7 +203,7 @@ function PageTab({
 	);
 }
 
-type ToolbarProps = {
+export type ToolbarProps = {
 	run: Run;
 	reopen?: () => void;
 	state: BrowserState;
@@ -205,30 +217,29 @@ type ToolbarProps = {
 	annotating: boolean;
 	comments: number;
 	onAnnotate: () => void;
-	onLibrary: (section: "Bookmarks" | "Settings" | "Workspaces") => void;
+	onLibrary: (section: import("./library-dialog.tsx").Section, workspace?: Workspace) => void;
+	onTool: (tool: DevTool, task?: string) => void;
+	onControl: () => void;
 	onResponsive?: () => void;
+	onAudit?: () => void;
 	onVerify?: () => void;
 	onCapture?: () => void;
 	onCommentPage: () => void;
 	onFiles: () => void;
 	onDeveloperTools: () => void;
+	onGroup: (tab: string, create?: boolean) => void;
+	split: boolean;
+	onSplit?: () => void;
 	onFullscreen: (() => void) | undefined;
 };
 
-export function Toolbar({
-	run,
-	reopen,
-	state,
-	url,
-	act,
-	onVisit,
-	onNewTab,
-	typeNext,
-	annotating,
-	comments,
-	onAnnotate,
-	...menu
-}: ToolbarProps) {
+export function Toolbar(props: ToolbarProps) {
+	const { run, reopen, state, url, act, onVisit, onNewTab, typeNext, annotating, comments, onAnnotate, ...menu } =
+		props;
+	const address = useRef<HTMLInputElement>(null);
+	const [mode, show] = useState<"all" | "tabs">();
+	useCommand(shortcuts.palette, () => show("all"));
+	useCommand(shortcuts.switcher, () => show("tabs"));
 	const tab = state.tabs.find((t) => t.id === state.active);
 	const [recent, setRecent] = useState<string[]>([]);
 	useEffect(() => {
@@ -259,6 +270,7 @@ export function Toolbar({
 				</IconAction>
 			))}
 			<Address
+				input={address}
 				state={state}
 				run={run}
 				recent={recent}
@@ -281,7 +293,18 @@ export function Toolbar({
 					<AddIcon />
 				</IconAction>
 			)}
+			<Palette
+				onAddress={() => {
+					address.current?.focus();
+					address.current?.select();
+				}}
+				{...props}
+				mode={mode}
+				show={show}
+			/>
 			<More
+				state={state}
+				onPalette={() => show("all")}
 				pin={tab ? () => act({ action: "pin", tab: tab.id, pinned: !tab.pinned }) : undefined}
 				pinned={tab?.pinned}
 				reopen={reopen}
@@ -294,6 +317,7 @@ export function Toolbar({
 }
 
 function Address({
+	input,
 	state,
 	run,
 	recent,
@@ -301,8 +325,10 @@ function Address({
 	act,
 	onVisit,
 	typeNext,
-}: Pick<ToolbarProps, "state" | "run" | "url" | "act" | "onVisit" | "typeNext"> & { recent: string[] }) {
-	const input = useRef<HTMLInputElement>(null);
+}: Pick<ToolbarProps, "state" | "run" | "url" | "act" | "onVisit" | "typeNext"> & {
+	recent: string[];
+	input: RefObject<HTMLInputElement | null>;
+}) {
 	const [focused, setFocused] = useState(false);
 	const [draft, setDraft] = useState<string>();
 	const current = url === undefined || url === "about:blank" ? "" : url;
@@ -373,7 +399,7 @@ function Address({
 	// The whole address takes the short one's place on focus: select it once it is there.
 	useLayoutEffect(() => {
 		if (focused) input.current?.select();
-	}, [focused]);
+	}, [focused, input]);
 	function type() {
 		input.current?.focus();
 		input.current?.select();
@@ -383,7 +409,7 @@ function Address({
 		if (!typeNext.current) return;
 		typeNext.current = false;
 		input.current?.focus();
-	}, [typeNext]);
+	}, [typeNext, input]);
 	return (
 		<form
 			className={styles.address}
@@ -470,6 +496,12 @@ function Address({
 }
 
 function More({
+	onGroup,
+	state,
+	split,
+	onSplit,
+	onPalette,
+	onAudit,
 	onVerify,
 	onResponsive,
 	onLibrary,
@@ -485,6 +517,11 @@ function More({
 	onFullscreen,
 }: Pick<
 	ToolbarProps,
+	| "onGroup"
+	| "state"
+	| "split"
+	| "onSplit"
+	| "onAudit"
 	| "onVerify"
 	| "onResponsive"
 	| "onLibrary"
@@ -496,10 +533,12 @@ function More({
 	| "onDeveloperTools"
 	| "onFullscreen"
 > & {
+	onPalette: () => void;
 	pin?: () => void;
 	pinned?: boolean;
 	onHardReload: (() => void) | undefined;
 }) {
+	const paletteKeys = useCommandKeys(shortcuts.palette);
 	const reopenKeys = useCommandKeys(shortcuts.reopenTab);
 	const hardReloadKeys = useCommandKeys(shortcuts.hardReload);
 	const popup = usePopup();
@@ -517,6 +556,15 @@ function More({
 			<Menu.Portal container={container}>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
+						<Menu.Item icon={<SearchIcon />} onClick={onPalette}>
+							Command palette {paletteKeys && <small className={styles.keys}>{paletteKeys}</small>}
+						</Menu.Item>
+						<Menu.Item icon={<AddIcon />} disabled={!state.active} onClick={() => onGroup(state.active, true)}>
+							New tab group
+						</Menu.Item>
+						<Menu.Item icon={<OpenInFullIcon />} disabled={!onSplit} onClick={onSplit}>
+							{split ? "Exit split view" : onSplit ? "Split view" : "Split view (open another tab)"}
+						</Menu.Item>
 						<Menu.Item icon={<HistoryIcon />} onClick={() => onLibrary("Bookmarks")}>
 							Bookmarks and history
 						</Menu.Item>
@@ -549,6 +597,9 @@ function More({
 							</Menu.Item>
 						)}
 						<Menu.Separator />
+						<Menu.Item icon={<SearchIcon />} disabled={!onAudit} onClick={onAudit}>
+							Accessibility audit
+						</Menu.Item>
 						<Menu.Item icon={<ImageIcon />} disabled={!onVerify} onClick={onVerify}>
 							Verify changes
 						</Menu.Item>

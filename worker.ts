@@ -48,6 +48,8 @@ const descriptions: Record<Tool, string> = {
 	evaluate:
 		"Evaluate a JavaScript expression in the active page, awaiting promises. Return JSON-serializable data; use an async IIFE for multiple statements.",
 	diagnostics: "Read recent console messages, errors or network requests for the active tab.",
+	checks:
+		"Check 1 to 8 distinct loaded HTTP(S) tabs in this conversation without activating, navigating or waking them. Pass targets as [{tab, pageId?}] using ids from tabs and previous pageId values to recheck. Returns counts per tab for errors, failed requests, broken images and horizontal overflow. Never treat missing, incomplete or loading results as passing.",
 	debug: "Scan the active page for runtime and console errors, failed requests, broken images and horizontal overflow. Read-only. Pass the previous tab and pageId to recheck the same URL. Counts cover observed events since navigation. Incomplete or loading scans cannot confirm a fix.",
 	inspect: "Inspect the element at a viewport point: selector, attributes, bounds and computed styles.",
 	upload: "Set a file input by Playwright selector to an existing project-relative file.",

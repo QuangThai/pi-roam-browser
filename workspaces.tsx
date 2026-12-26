@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { BrowserState, Command, Workspace } from "./protocol.ts";
+import { groups } from "./tab-groups.tsx";
 import type { Run } from "./use-browser.ts";
 import s from "./workspaces.module.css";
 
-type Props = { tabs: BrowserState["tabs"]; active?: string; run: Run; close: () => void };
+type Props = { initial?: Workspace; tabs: BrowserState["tabs"]; active?: string; run: Run; close: () => void };
 type Mode = "list" | "save" | "rename" | "delete" | "open";
 function clean(value: string, full: boolean) {
 	if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return "";
@@ -11,10 +12,10 @@ function clean(value: string, full: boolean) {
 	url.username = url.password = "";
 	return full ? url.href : url.origin + url.pathname;
 }
-export function Workspaces({ tabs, active, run, close }: Props) {
+export function Workspaces({ initial, tabs, active, run, close }: Props) {
 	const [items, list] = useState<Workspace[]>([]);
-	const [mode, view] = useState<Mode>("list");
-	const [current, select] = useState<Workspace>();
+	const [mode, view] = useState<Mode>(initial ? "open" : "list");
+	const [current, select] = useState<Workspace | undefined>(initial);
 	const [query, search] = useState("");
 	const [name, rename] = useState("");
 	const [full, include] = useState(false);
@@ -153,12 +154,24 @@ export function Workspaces({ tabs, active, run, close }: Props) {
 								Keep query strings and fragments
 							</label>
 							<div className={s.help}>
-								Page titles and addresses are shared within this project.{" "}
+								Group names, page titles and addresses are shared within this project.{" "}
 								{full
 									? "Check for tokens and private information."
 									: "Query strings and fragments will be removed."}
 							</div>
 							<div className={s.bar}>
+								{groups(pages).map((group) => (
+									<button
+										type="button"
+										key={group.id}
+										onClick={() => {
+											choose(pages.filter((t) => t.group?.id === group.id).map((t) => t.id));
+											if (!name) rename(group.name);
+										}}
+									>
+										Select {group.name}
+									</button>
+								))}
 								<strong>{selected.length} selected · 50 max</strong>
 								<button
 									type="button"
@@ -181,7 +194,9 @@ export function Workspaces({ tabs, active, run, close }: Props) {
 										<span>{clean(t.failed ?? t.url, full)}</span>
 									</div>
 									<span>
-										{[t.pinned && "Pinned", active === t.id && "Active"].filter(Boolean).join(" · ")}
+										{[t.group?.name, t.pinned && "Pinned", active === t.id && "Active"]
+											.filter(Boolean)
+											.join(" · ")}
 									</span>
 								</label>
 							))}
@@ -202,6 +217,7 @@ export function Workspaces({ tabs, active, run, close }: Props) {
 									<span>
 										{[
 											t.pinned && "Pinned",
+											t.group?.name,
 											t.active && "Active",
 											t.viewport ? `${t.viewport.width} × ${t.viewport.height}` : "Fit",
 										]

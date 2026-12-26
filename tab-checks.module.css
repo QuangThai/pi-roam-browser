@@ -1,0 +1,63 @@
+.head,
+.option {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+}
+.head button {
+	color: var(--semantic-color-text-information);
+	padding: 4px;
+}
+.head strong {
+	font: var(--semantic-typography-ui-label);
+}
+.head span,
+.option span,
+.option small {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.head [data-status] {
+	color: var(--semantic-color-text-negative);
+	font: var(--meta);
+	flex: none;
+}
+.head [data-status="Passed"] {
+	color: var(--semantic-color-text-positive);
+}
+.option,
+.row {
+	padding: 8px 0;
+	border-top: 1px solid var(--line);
+	margin-top: 6px;
+}
+.option {
+	cursor: pointer;
+}
+.option:hover {
+	background: var(--hover);
+}
+.option span {
+	flex: 1;
+}
+.option span small {
+	display: block;
+	text-align: start;
+}
+.option > small {
+	max-width: 30%;
+}
+.option input {
+	accent-color: var(--accent);
+	margin: 0;
+	flex: none;
+}
+.row small {
+	display: block;
+	margin-top: 4px;
+	text-align: start;
+	line-height: 1.5;
+}

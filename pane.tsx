@@ -11,6 +11,7 @@ import {
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readableError } from "./address.ts";
 import { AgentOverlay, activityLabel } from "./agent-overlay.tsx";
+import { AuditDialog } from "./audit-dialog.tsx";
 import { Capture } from "./capture.tsx";
 import { Comments, type Note, Pin } from "./comments.tsx";
 import { IconAction, PopupContainer } from "./controls.tsx";
@@ -19,11 +20,13 @@ import { Files } from "./files.tsx";
 import { LibraryDialog, type Section } from "./library-dialog.tsx";
 import { Tabs, Toolbar } from "./navigation.tsx";
 import styles from "./pane.module.css";
-import type { Annotation, BrowserState, Command, Inspection, Point, Reply } from "./protocol.ts";
+import type { Annotation, BrowserState, Command, Inspection, Point, Reply, TabGroup, Workspace } from "./protocol.ts";
 import { Recorder } from "./recorder-panel.tsx";
 import { Responsive } from "./responsive.tsx";
 import { bounds, Screen } from "./screen.tsx";
+import { SplitView } from "./split.tsx";
 import { Empty, Start } from "./start.tsx";
+import { GroupBar, GroupEditor } from "./tab-groups.tsx";
 import { useTerminalLinks } from "./terminal-links.tsx";
 import { type Act, type Run, useBrowser } from "./use-browser.ts";
 import { type Baseline, Verify } from "./verification.tsx";
@@ -42,6 +45,8 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const {
 		pane,
 		pendingSize,
+		reference,
+		setReference,
 		waitForInput,
 		state,
 		installation,
@@ -59,6 +64,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	useEffect(() => {
 		if (before && state && !state.tabs.some((t) => t.id === before.tab)) setBefore(undefined);
 	}, [before, state]);
+	const [audit, auditing] = useState<{ tab: string; url: string }>();
 	const [verifying, setVerifying] = useState<string>();
 	const [baseline, setBaseline] = useState<Baseline>();
 	useEffect(() => {
@@ -71,6 +77,12 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const [draft, setDraft] = useState<Note>();
 	const [message, setMessage] = useState("");
 	const [sending, setSending] = useState(false);
+	const [editingGroup, editGroup] = useState<{ group?: TabGroup; tab?: string }>();
+	function onGroup(tab: string, create = false) {
+		editGroup({ tab, group: create ? undefined : state?.tabs.find((t) => t.id === tab)?.group });
+	}
+	const [workspace, chooseWorkspace] = useState<Workspace>();
+	const [task, setTask] = useState<{ text: string }>();
 	const [section, setSection] = useState<Section>();
 	const [zoom, setZoom] = useState(1);
 	const defaultZoom = state?.settings?.zoom;
@@ -94,6 +106,11 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		if (verifying && verifying !== active) setVerifying(undefined);
 	}, [capture, active, responsive, verifying]);
 	const tab = state?.tabs.find((t) => t.id === active);
+	const candidates = state?.tabs.filter((t) => t.id !== active);
+	const alternate = candidates?.find((t) => !t.sleeping) ?? candidates?.[0];
+	useEffect(() => {
+		if (audit && (audit.tab !== active || audit.url !== tab?.url)) auditing(undefined);
+	}, [audit, active, tab?.url]);
 	const selected =
 		tool === "elements" && tab && element?.tab === tab.id && element.url === tab.url ? element : undefined;
 	const [preview, setPreview] = useState<{ id: string; box: Reply["preview"] }>();
@@ -117,10 +134,17 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 			: selected;
 	const [visited, setVisited] = useState<{ tab: string; url: string }>();
 
-	function open(next?: Tool) {
+	function open(next?: Tool, goal?: string) {
+		setTask(goal ? { text: goal } : undefined);
 		setTool(next);
 		setElement(undefined);
 		if (next === "annotate" || next === "files") act({ action: "takeover" });
+	}
+	function controlBrowser() {
+		if (state?.control !== "human") return act({ action: "takeover" });
+		act({ action: "resume" }, () => {
+			if (tool !== "debug" && tool !== "agent") open();
+		});
 	}
 	const recorder = useRef<((command: Command) => void) | null>(null);
 	function interact(command: Command) {
@@ -252,9 +276,31 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 						/>
 					) : (
 						<>
-							<Tabs state={state} act={manage} onNewTab={newTab} />
+							<GroupBar tabs={state.tabs} run={run} edit={(group) => editGroup({ group })} error={setError} />
+							{editingGroup && (
+								<GroupEditor
+									tabs={state.tabs}
+									initial={editingGroup}
+									run={run}
+									close={() => editGroup(undefined)}
+								/>
+							)}
+							<Tabs onGroup={onGroup} state={state} act={manage} onNewTab={newTab} />
 							<Toolbar
-								onLibrary={setSection}
+								onGroup={onGroup}
+								split={!!reference}
+								onSplit={
+									tab && alternate ? () => setReference(reference ? undefined : alternate.id) : undefined
+								}
+								onLibrary={(name, item) => {
+									chooseWorkspace(item);
+									setSection(name);
+								}}
+								onTool={open}
+								onControl={controlBrowser}
+								onAudit={
+									tab && /^https?:/.test(tab.url) ? () => auditing({ tab: tab.id, url: tab.url }) : undefined
+								}
 								onVerify={
 									state.active && state.frame && /^https?:/.test(tab?.url ?? "")
 										? () => setVerifying(state.active)
@@ -289,81 +335,88 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									</IconButton>
 								</div>
 							)}
-							<div className={styles.view} data-browser-view="" data-control={control}>
-								{loading && <div className={styles.loading} role="progressbar" aria-label="Loading page" />}
-								{state.frame && state.active ? (
-									<Screen
-										key={state.active}
-										human={state.control === "human"}
-										frame={state.frame}
-										viewport={state.viewport}
-										pendingSize={
-											state.fitPane && !annotating && tool !== "elements" && tool !== "recorder"
-												? pendingSize
-												: undefined
-										}
-										zoom={state.fitPane ? zoom : 1}
-										onScale={setScale}
-										mode={annotating ? "annotate" : tool === "elements" ? "inspect" : undefined}
-										action={interact}
-										menu={[
-											{ label: "Ask Pi about this…", icon: <AutoAwesomeIcon />, pick: (at) => ask(at) },
-											{ label: "Fix this…", icon: <BuildIcon />, pick: (at) => ask(at, "Fix this: ") },
-											{
-												label: "Add a comment",
-												icon: <DrawIcon />,
-												pick: (at) => {
-													open("annotate");
-													interact({ action: "annotate", ...at });
+							<SplitView state={state} reference={reference} choose={setReference} act={manage}>
+								<div className={styles.view} data-browser-view="" data-control={control}>
+									{loading && <div className={styles.loading} role="progressbar" aria-label="Loading page" />}
+									{state.frame && state.active ? (
+										<Screen
+											key={state.active}
+											human={state.control === "human"}
+											frame={state.frame}
+											viewport={state.viewport}
+											pendingSize={
+												!reference &&
+												state.fitPane &&
+												!annotating &&
+												tool !== "elements" &&
+												tool !== "recorder"
+													? pendingSize
+													: undefined
+											}
+											zoom={state.fitPane ? zoom : 1}
+											onScale={setScale}
+											mode={annotating ? "annotate" : tool === "elements" ? "inspect" : undefined}
+											action={interact}
+											menu={[
+												{ label: "Ask Pi about this…", icon: <AutoAwesomeIcon />, pick: (at) => ask(at) },
+												{ label: "Fix this…", icon: <BuildIcon />, pick: (at) => ask(at, "Fix this: ") },
+												{
+													label: "Add a comment",
+													icon: <DrawIcon />,
+													pick: (at) => {
+														open("annotate");
+														interact({ action: "annotate", ...at });
+													},
 												},
-											},
-											{
-												label: "Inspect",
-												icon: <SearchIcon />,
-												pick: (at) => {
-													open("elements");
-													interact({ action: "inspect", ...at });
+												{
+													label: "Inspect",
+													icon: <SearchIcon />,
+													pick: (at) => {
+														open("elements");
+														interact({ action: "inspect", ...at });
+													},
 												},
-											},
-										]}
-										blank={
-											tab?.url === "about:blank" && control !== "agent" && !annotating ? start : undefined
-										}
-									>
-										{visible && (
-											<div
-												aria-hidden="true"
-												data-inspected=""
-												className={styles.highlight}
-												style={bounds(visible, state.viewport)}
-											/>
-										)}
-										{activity && !annotating && tool !== "elements" && (
-											<AgentOverlay activity={activity} viewport={state.viewport} />
-										)}
-										{annotating &&
-											pins.map((note, i) => (
-												<Pin
-													key={note.id}
-													note={note}
-													state={state}
-													selected={note.id === draft?.id}
-													index={i + 1}
-													edit={() => {
-														if (!sending && !draft) setDraft(note);
-													}}
+											]}
+											blank={
+												tab?.url === "about:blank" && control !== "agent" && !annotating ? start : undefined
+											}
+										>
+											{visible && (
+												<div
+													aria-hidden="true"
+													data-inspected=""
+													className={styles.highlight}
+													style={bounds(visible, state.viewport)}
 												/>
-											))}
-									</Screen>
-								) : state.active ? (
-									<p className={styles.waiting}>Waiting for page…</p>
-								) : (
-									start
-								)}
-							</div>
+											)}
+											{activity && !annotating && tool !== "elements" && (
+												<AgentOverlay activity={activity} viewport={state.viewport} />
+											)}
+											{annotating &&
+												pins.map((note, i) => (
+													<Pin
+														key={note.id}
+														note={note}
+														state={state}
+														selected={note.id === draft?.id}
+														index={i + 1}
+														edit={() => {
+															if (!sending && !draft) setDraft(note);
+														}}
+													/>
+												))}
+										</Screen>
+									) : state.active ? (
+										<p className={styles.waiting}>Waiting for page…</p>
+									) : (
+										start
+									)}
+								</div>
+							</SplitView>
 							{tool === "files" && <Files act={act} onClose={() => open()} />}
 							{dev && tab && (
 								<DevTools
+									tabs={state.tabs}
 									debugRevision={state.debugRevision}
 									recorder={
 										<Recorder
@@ -378,6 +431,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 										/>
 									}
 									tool={dev}
+									task={task}
 									human={state.control === "human"}
 									tab={tab.id}
 									url={tab.url}
@@ -407,10 +461,20 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									onSend={() => void submit()}
 								/>
 							)}
+							{audit && audit.tab === active && audit.url === tab?.url && (
+								<AuditDialog
+									{...audit}
+									run={run}
+									human={state.control === "human"}
+									close={() => auditing(undefined)}
+									send={(text) => deliver([], text)}
+								/>
+							)}
 							{section && (
 								<LibraryDialog
 									tabs={state.tabs}
 									initial={section}
+									workspace={workspace}
 									run={run}
 									tab={tab}
 									close={() => setSection(undefined)}
@@ -463,15 +527,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									)}
 								</output>
 								{control === "human" ? (
-									<Button
-										density="compact"
-										hierarchy="primary"
-										onClick={() =>
-											act({ action: "resume" }, () => {
-												if (tool !== "debug" && tool !== "agent") open();
-											})
-										}
-									>
+									<Button density="compact" hierarchy="primary" onClick={controlBrowser}>
 										Resume
 									</Button>
 								) : (

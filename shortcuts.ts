@@ -2,7 +2,17 @@ import { type Command, useKeyMatch } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "./messages.ts";
 import { browserPlugin } from "./plugin.ts";
 
-type Name = "address" | "reload" | "hardReload" | "back" | "forward" | "newTab" | "closeTab" | "reopenTab";
+type Name =
+	| "palette"
+	| "switcher"
+	| "address"
+	| "reload"
+	| "hardReload"
+	| "back"
+	| "forward"
+	| "newTab"
+	| "closeTab"
+	| "reopenTab";
 
 function shortcut(id: string, title: Name, keys: Command["keys"]): Command {
 	return { id: browserPlugin.id(id), title: messages.message(title), keys };
@@ -13,6 +23,8 @@ function shortcut(id: string, title: Name, keys: Command["keys"]): Command {
  * reloads Pi. A person changes the keys in Pi's settings. Ctrl+T and Ctrl+W aren't here, as browsers keep both.
  */
 export const shortcuts = {
+	palette: shortcut("palette", "palette", ["mod+k"]),
+	switcher: shortcut("switcher", "switcher", ["alt+q"]),
 	address: shortcut("focus-address", "address", ["mod+l"]),
 	reload: shortcut("reload", "reload", ["mod+r"]),
 	hardReload: shortcut("hard-reload", "hardReload", ["mod+shift+r"]),
@@ -32,6 +44,8 @@ export const shortcuts = {
 /** Whether a key pressed on the page is one of the pane's own, by the keys in effect now. */
 export function useShortcutMatch() {
 	const matches = [
+		useKeyMatch(shortcuts.palette),
+		useKeyMatch(shortcuts.switcher),
 		useKeyMatch(shortcuts.address),
 		useKeyMatch(shortcuts.reload),
 		useKeyMatch(shortcuts.hardReload),

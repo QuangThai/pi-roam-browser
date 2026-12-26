@@ -1,10 +1,11 @@
 import { Button } from "@earendil-works/elanor-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import styles from "./pane.module.css";
-import type { AgentEntry } from "./protocol.ts";
+import type { AgentEntry, BrowserState } from "./protocol.ts";
+import { TabChecks } from "./tab-checks.tsx";
 import type { Run } from "./use-browser.ts";
 
-const goals = {
+export const goals = {
 	"Review page":
 		"Review the current page for usability and accessibility problems. Prioritize the three most important findings and cite evidence.",
 	"Check layout":
@@ -12,14 +13,29 @@ const goals = {
 	"Trace errors": "Check console and failed requests, then identify likely causes and a verification step.",
 };
 
-type Props = { run: Run; human: boolean; onSend: (text: string) => Promise<boolean> };
-export function AgentPanel({ run, human, onSend }: Props) {
+type Props = {
+	tabs: BrowserState["tabs"];
+	active: string;
+	initial?: { text: string };
+	run: Run;
+	human: boolean;
+	onSend: (text: string) => Promise<boolean>;
+};
+export function AgentPanel({ tabs, active, initial, run, human, onSend }: Props) {
 	const [entries, show] = useState<AgentEntry[]>([]);
 	const [locked, lock] = useState<boolean>();
-	const [task, write] = useState("");
-	const [activity, history] = useState(false);
+	const [task, write] = useState(initial?.text ?? "");
+	const [mode, view] = useState<"task" | "activity" | "checks">("task");
+	const activity = mode === "activity";
 	const [notice, say] = useState("");
 	const [busy, pending] = useState(false);
+	useEffect(() => {
+		if (initial) {
+			write(initial.text);
+			view("task");
+			say("");
+		}
+	}, [initial]);
 	const version = useRef(0);
 	async function refresh(change: { readOnly?: boolean; clear?: boolean } = {}) {
 		const id = ++version.current;
@@ -62,16 +78,24 @@ Use the enabled browser tools. Read with refs:true to locate targets and waitFor
 ${locked ? "Use only read-only browser tools. Do not change site or project data." : "Use the latest pi-ref selector for click or fill. If a reference expires, inspect again before acting. Never blindly repeat a submission."}`;
 		if (!(await onSend(message.trim()))) throw new Error("Could not send the task to Pi.");
 		write("");
-		history(true);
+		view("activity");
 		say("Sent to Pi. Follow the response in chat.");
 	}
 	return (
 		<>
 			<div className={styles.filters} style={{ flexWrap: "wrap" }}>
-				<button className={styles.choice} type="button" aria-pressed={!activity} onClick={() => history(false)}>
+				<button className={styles.choice} type="button" aria-pressed={mode === "task"} onClick={() => view("task")}>
 					Task
 				</button>
-				<button className={styles.choice} type="button" aria-pressed={activity} onClick={() => history(true)}>
+				<button
+					type="button"
+					className={styles.choice}
+					aria-pressed={mode === "checks"}
+					onClick={() => view("checks")}
+				>
+					Checks
+				</button>
+				<button className={styles.choice} type="button" aria-pressed={activity} onClick={() => view("activity")}>
 					Activity ({entries.length})
 				</button>
 				<span className={styles.space} />
@@ -85,83 +109,89 @@ ${locked ? "Use only read-only browser tools. Do not change site or project data
 					Read-only
 				</label>
 			</div>
-			<div className={styles.agentBody}>
-				{activity ? (
-					<>
-						{!entries.length && <small>No browser actions in this conversation yet.</small>}
-						{entries.map((row) => (
-							<div className={styles.agentRow} key={row.id}>
-								<code>{row.action}</code>
-								<span data-status={row.status}>{row.status}</span>
-								<small>{row.duration === undefined ? "…" : `${row.duration} ms`}</small>
-							</div>
-						))}
-					</>
-				) : (
-					<>
-						<div className={styles.agentGoals}>
-							{Object.entries(goals).map(([name, goal]) => (
-								<button
-									type="button"
-									key={name}
-									className={styles.quiet}
+			{mode === "checks" ? (
+				<TabChecks tabs={tabs} active={active} human={human} run={run} onSend={onSend} />
+			) : (
+				<>
+					<div className={styles.agentBody}>
+						{activity ? (
+							<>
+								{!entries.length && <small>No browser actions in this conversation yet.</small>}
+								{entries.map((row) => (
+									<div className={styles.agentRow} key={row.id}>
+										<code>{row.action}</code>
+										<span data-status={row.status}>{row.status}</span>
+										<small>{row.duration === undefined ? "…" : `${row.duration} ms`}</small>
+									</div>
+								))}
+							</>
+						) : (
+							<>
+								<div className={styles.agentGoals}>
+									{Object.entries(goals).map(([name, goal]) => (
+										<button
+											type="button"
+											key={name}
+											className={styles.quiet}
+											disabled={busy}
+											onClick={() => {
+												write(goal);
+												say("");
+											}}
+										>
+											{name}
+										</button>
+									))}
+								</div>
+								<textarea
+									aria-label="Browser task"
+									value={task}
 									disabled={busy}
-									onClick={() => {
-										write(goal);
+									maxLength={3000}
+									rows={3}
+									placeholder="What should Pi check on the active tab?"
+									onChange={(e) => {
+										write(e.target.value);
 										say("");
 									}}
-								>
-									{name}
-								</button>
-							))}
-						</div>
-						<textarea
-							aria-label="Browser task"
-							value={task}
-							disabled={busy}
-							maxLength={3000}
-							rows={3}
-							placeholder="What should Pi check on the active tab?"
-							onChange={(e) => {
-								write(e.target.value);
-								say("");
-							}}
-						/>
-					</>
-				)}
-			</div>
-			<div className={styles.devActions}>
-				{notice && <output>{notice}</output>}
-				<small>
-					{human
-						? "Resume to send a browser task."
-						: locked
-							? "Read-only browser tools for this project until disabled or server restart."
-							: activity
-								? "Last 30 calls · No inputs or page content"
-								: "Read-only limits browser tools across this project."}
-				</small>
-				<span className={styles.space} />
-				{activity ? (
-					<Button
-						density="compact"
-						hierarchy="tertiary"
-						disabled={busy || !entries.length}
-						onClick={() => void perform(() => refresh({ clear: true }))}
-					>
-						Clear activity
-					</Button>
-				) : (
-					<Button
-						density="compact"
-						hierarchy="primary"
-						disabled={busy || locked === undefined || human || !task.trim()}
-						onClick={() => void perform(send)}
-					>
-						Send task
-					</Button>
-				)}
-			</div>
+								/>
+							</>
+						)}
+					</div>
+					<div className={styles.devActions}>
+						{notice && <output>{notice}</output>}
+						<small>
+							{human
+								? "Resume to send a browser task."
+								: locked
+									? "Read-only browser tools for this project until disabled or server restart."
+									: activity
+										? "Last 30 calls · No inputs or page content"
+										: "Read-only limits browser tools across this project."}
+						</small>
+						<span className={styles.space} />
+						{activity ? (
+							<Button
+								density="compact"
+								hierarchy="tertiary"
+								disabled={busy || !entries.length}
+								onClick={() => void perform(() => refresh({ clear: true }))}
+							>
+								Clear activity
+							</Button>
+						) : (
+							<Button
+								density="compact"
+								hierarchy="primary"
+								disabled={busy || locked === undefined || human || !task.trim()}
+								onClick={() => void perform(send)}
+							>
+								Send task
+							</Button>
+						)}
+					</div>
+				</>
+			)}
 		</>
 	);
 }

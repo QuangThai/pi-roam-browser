@@ -9,6 +9,8 @@ export const messages = browserPlugin.messages({
 		denied: "Browser requires an owner-only session with a local working folder.",
 		error: (reason: string) => reason,
 		tool: (label: string) => label,
+		palette: "Browser command palette",
+		switcher: "Switch browser tabs",
 		address: "Go to the browser's address",
 		reload: "Reload the page",
 		hardReload: "Hard reload the page",

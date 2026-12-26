@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { arr, bool, checkValue, int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, checkValue, int, num, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 
-import { type Command, Device, type Library, Preferences, Workflow, Workspace } from "./protocol.ts";
+import { type Command, Device, type Library, Preferences, TabGroup, Workflow, Workspace } from "./protocol.ts";
 
 const SavedTab = obj({
+	group: opt(TabGroup),
+	scroll: opt(obj({ x: num(), y: num() })),
 	pinned: opt(bool()),
 	id: str({ min: 1, max: 128 }),
 	url: str({ max: 65536 }),
@@ -123,6 +125,8 @@ export class SavedTabs {
 	async library(conversation: string, command: Command): Promise<Library> {
 		await this.load();
 		const data = this.data;
+		const previous = data.settings;
+		const sessions = this.conversations;
 		switch (command.action) {
 			case "bookmark": {
 				const url = web(command.url)?.href;
@@ -140,7 +144,7 @@ export class SavedTabs {
 				break;
 			case "preferences":
 				data.settings = command.settings;
-				if (!data.settings.restore) this.conversations.clear();
+				if (!data.settings.restore) this.conversations = new Map();
 				break;
 			case "device": {
 				const name = command.device.name.trim();
@@ -153,7 +157,13 @@ export class SavedTabs {
 		}
 		if (command.action !== "library") {
 			await this.write();
-			if (!this.written) throw new Error("Could not save browser data.");
+			if (!this.written) {
+				if (command.action === "preferences" && data.settings === command.settings) {
+					data.settings = previous;
+					this.conversations = sessions;
+				}
+				throw new Error("Could not save browser data.");
+			}
 		}
 		return {
 			bookmarks: data.bookmarks,

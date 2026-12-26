@@ -4,7 +4,7 @@
 		"type": "git",
 		"url": "git+https://github.com/QuangThai/pi-roam-browser.git"
 	},
-	"version": "0.1.1",
+	"version": "1.0.0",
 	"private": true,
 	"description": "A Chromium browser beside Pi Roam conversations, with shared control, annotations and developer tools.",
 	"keywords": [
@@ -39,22 +39,25 @@
 		"typescript": "7.1.1-rc"
 	},
 	"scripts": {
+		"test:release": "node scripts/pi-node.mjs scripts/release.mjs",
 		"deploy": "node scripts/deploy.mjs",
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && npm run check:plugin",
 		"check:plugin": "node scripts/pi-node.mjs --import ./scripts/junctions.mjs node_modules/@earendil-works/pi-roam/dist/pi-roam.js plugin check .",
-		"test": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"test": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\" \"test/*.test.mjs\"",
 		"test:page": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
 		"test:e2e": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 test/e2e.ts",
 		"benchmark": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/register --test test/benchmark.ts",
 		"shots": "node scripts/pi-node.mjs --disable-warning=ExperimentalWarning --import ./scripts/junctions.mjs --import @earendil-works/pi-roam/v1/testing/register test/shots.ts"
 	},
 	"dependencies": {
+		"axe-core": "4.14.1",
 		"playwright": "1.66.1"
 	},
 	"license": "MIT",
 	"chord": {
 		"external": [
+			"axe-core",
 			"playwright"
 		]
 	}

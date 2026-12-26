@@ -1,0 +1,108 @@
+.palette {
+	box-sizing: border-box;
+	width: min(36rem, 96vw, 96cqw);
+	max-height: min(76vh, 36rem);
+	padding: 0;
+	margin: auto;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 0.75rem;
+	color: inherit;
+	background: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-ui-secondary);
+	box-shadow: var(--semantic-shadow-popup, 0 16px 48px #0003);
+}
+.palette[open] {
+	display: flex;
+	flex-direction: column;
+}
+.palette::backdrop {
+	background: rgb(0 0 0 / 28%);
+}
+.head,
+.row {
+	display: flex;
+	align-items: center;
+	gap: 0.625rem;
+}
+.head {
+	padding: 0.625rem 0.75rem;
+	border-bottom: 1px solid var(--line);
+}
+.head:focus-within {
+	border-color: var(--semantic-color-focus-ring);
+}
+.head input {
+	min-width: 0;
+	flex: 1;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	outline: none;
+	border: 0;
+	padding: 0.25rem 0;
+}
+.head input::placeholder {
+	color: var(--muted);
+}
+.results {
+	overflow: auto;
+	overscroll-behavior: contain;
+	scroll-padding: 0.5rem;
+	padding: 0.375rem;
+	min-height: 0;
+}
+.results small,
+.palette footer,
+.row kbd {
+	font: var(--meta);
+	color: var(--muted);
+}
+.results small {
+	display: block;
+	padding: 0.625rem 0.625rem 0.25rem;
+	font-weight: 500;
+}
+.row {
+	padding: 0.5rem 0.625rem;
+	border-radius: var(--radius);
+	cursor: pointer;
+}
+.row svg,
+.head svg {
+	flex: none;
+	width: 1rem;
+	height: 1rem;
+}
+.row span,
+.row kbd {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.row kbd {
+	max-width: 43%;
+	margin-left: auto;
+}
+.row span {
+	flex: 1;
+}
+.row:hover {
+	background: var(--hover);
+}
+.results [aria-selected="true"] .row {
+	color: var(--semantic-color-text-on-secondary-fill-information);
+	background: var(--semantic-color-background-fill-secondary-information);
+}
+.results [aria-selected="true"] kbd {
+	color: inherit;
+}
+.palette footer {
+	padding: 0.5rem 1rem;
+	border-top: 1px solid var(--line);
+}
+.results p {
+	padding: 1rem;
+	text-align: center;
+	color: var(--muted);
+}

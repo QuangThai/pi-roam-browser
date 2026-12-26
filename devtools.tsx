@@ -11,7 +11,7 @@ import { Waterfall } from "./network-inspector.tsx";
 import { timingRows } from "./network-view.ts";
 import styles from "./pane.module.css";
 import { PerformancePanel } from "./performance-panel.tsx";
-import type { Panel, Point, Reply, RequestSummary } from "./protocol.ts";
+import type { BrowserState, Panel, Point, Reply, RequestSummary } from "./protocol.ts";
 import { StoragePanel } from "./storage-panel.tsx";
 import { copyText } from "./style-utils.ts";
 import type { Run } from "./use-browser.ts";
@@ -40,6 +40,8 @@ const nothing: Record<Panel, string> = {
 };
 
 type DevToolsProps = {
+	tabs: BrowserState["tabs"];
+	task?: { text: string };
 	debugRevision?: number;
 	recorder: React.ReactNode;
 	human: boolean;
@@ -85,8 +87,10 @@ function matchesFilter(tool: DevTool, entry: string, filter: string) {
 }
 
 export function DevTools({
+	tabs,
 	debugRevision,
 	tool,
+	task,
 	tab,
 	url,
 	run,
@@ -166,7 +170,7 @@ export function DevTools({
 				</IconAction>
 			</div>
 			{tool === "agent" ? (
-				<AgentPanel run={run} human={human} onSend={onSend} />
+				<AgentPanel tabs={tabs} active={tab} initial={task} run={run} human={human} onSend={onSend} />
 			) : tool === "debug" ? (
 				<DebugPanel key={url} tab={tab} human={human} run={run} revision={debugRevision ?? 0} onSend={onSend} />
 			) : tool === "recorder" ? (

@@ -1,0 +1,85 @@
+.chip,
+.colors button,
+.member {
+	--mark: #5684ea;
+}
+:is(.chip, .colors button, .member)[data-color="green"] {
+	--mark: #28996c;
+}
+:is(.chip, .colors button, .member)[data-color="amber"] {
+	--mark: #d99220;
+}
+:is(.chip, .colors button, .member)[data-color="purple"] {
+	--mark: #a173df;
+}
+:is(.chip, .colors button, .member)[data-color="rose"] {
+	--mark: #df537a;
+}
+.member {
+	box-shadow: inset 0 -2px var(--mark);
+}
+.strip,
+.chip,
+.chip button,
+.colors {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.strip {
+	overflow-x: auto;
+	flex: none;
+	padding: 3px 4px 0;
+	scrollbar-width: thin;
+}
+.chip {
+	flex: none;
+	gap: 0;
+	border-radius: var(--radius);
+	background: color-mix(in srgb, var(--mark) 14%, transparent);
+	border-inline-start: 3px solid var(--mark);
+}
+.chip button {
+	padding: 4px 7px;
+	border: 0;
+	background: transparent;
+	font: var(--meta);
+	cursor: pointer;
+	color: inherit;
+}
+.chip button:hover {
+	background: var(--hover);
+}
+.chip span {
+	max-width: 10rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.colors {
+	margin: 12px 0;
+}
+.colors button[data-color] {
+	min-height: 26px;
+	width: 26px;
+	border-radius: 50%;
+	background: var(--mark);
+	padding: 0;
+	color: white;
+	border: 0;
+}
+.colors button[data-color]:is(:hover, [aria-pressed="true"]) {
+	background: var(--mark);
+	color: white;
+	outline: 2px solid var(--mark);
+	outline-offset: 2px;
+}
+.input {
+	box-sizing: border-box;
+	padding: 8px;
+	color: inherit;
+	background: transparent;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	font: inherit;
+}

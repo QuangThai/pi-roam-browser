@@ -38,6 +38,27 @@ test("pane measurements resize automatic tabs without taking over or replacing a
 	assert.equal((await human({ action: "state", pane })).state!.fitPane, false);
 });
 
+test("split view streams only the requested conversation's second tab without taking control", async (t) => {
+	const { run, human, state, url } = await fixture(t);
+	await run({ action: "navigate", url });
+	const tab = (await state()).active;
+	await run({ action: "new", url: new URL("/icon", url).href });
+	const active = (await state()).active;
+	const poll = async (since?: number) => (await human({ action: "state", reference: { tab, since } })).state!;
+	const both = await until(poll, (s) => !!s.frame && !!s.reference?.frame);
+	assert.equal(both.active, active);
+	assert.equal(both.control, "idle");
+	assert.equal(both.reference?.tab, tab);
+	assert.notEqual(both.frame, both.reference?.frame);
+	const next = await poll(both.reference?.revision);
+	assert.equal(!!next.reference?.frame, next.reference?.revision !== both.reference?.revision);
+	assert.equal((await state()).reference, undefined);
+	const foreign = await run({ action: "state", reference: { tab } }, { agent: false, conversation: "other" });
+	assert.equal(foreign.state?.reference, undefined);
+	await run({ action: "close", tab });
+	assert.equal((await poll()).reference, undefined);
+});
+
 test("Chromium renders revisioned JPEG frames, accepts input and captures matching DOM, style and region data", async (t) => {
 	const { url, run, human, state, evaluate } = await fixture(t);
 	await run({ action: "navigate", url });
@@ -148,6 +169,44 @@ test("tab metadata is reused only by viewers with the current conversation snaps
 	assert.equal((await poll(pinned.tabsVersion)).tabs[0].title, "Updated");
 	await human({ action: "new", url });
 	assert.equal((await poll(pinned.tabsVersion)).tabs.length, 2);
+});
+
+test("tab groups and scroll survive restart, sleeping tabs and independent workspace copies", async (t) => {
+	const { url, run, human, state, engine, start, folder, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await run({ action: "new", url: `${url}two` });
+	const before = await until(state, (s) => !!s.frame);
+	const tabs = before.tabs.map((t) => t.id);
+	const edit = { action: "editGroup", tabs, name: "Review", color: "green" } as const;
+	await assert.rejects(run(edit), /owner/);
+	await assert.rejects(human({ ...edit, tabs: [...tabs, "missing"] }), /changed/);
+	await human(edit);
+	const grouped = await state();
+	assert.notEqual(grouped.tabsVersion, before.tabsVersion);
+	assert.equal(grouped.control, "idle");
+	const id = grouped.tabs[0].group!.id;
+	await human({ action: "collapseGroup", id, collapsed: true });
+	await evaluate("scrollTo(0,320)");
+	await until(state, (s) => s.scroll?.y === 320);
+	const selected = before.tabs.map(({ id, url }) => ({ id, url }));
+	const saved = (await human({ action: "saveWorkspace", name: "QA", full: false, selected })).workspaces![0];
+	await engine.close();
+	const next = start();
+	const again = (command: Command) =>
+		next.run({ folder, project: "project", conversation: "main", agent: false }, command);
+	const restored = (await again({ action: "state" })).state!;
+	assert.equal(restored.tabs[0].sleeping, true);
+	assert.ok(restored.tabs.every((t) => t.group?.id === id && t.group.collapsed));
+	assert.equal((await again({ action: "evaluate", script: "scrollY" })).result, 320);
+	await again({ action: "restoreWorkspace", id: saved.id, revision: saved.revision });
+	const all = (await again({ action: "state" })).state!.tabs;
+	assert.equal(all.length, 4);
+	assert.equal(all[2].group?.id, all[3].group?.id);
+	assert.notEqual(all[2].group?.id, id);
+	await again({ action: "ungroup", id });
+	const final = (await again({ action: "state" })).state!.tabs;
+	assert.equal(final[0].group, undefined);
+	assert.equal(final[2].group?.name, "Review");
 });
 
 test("tabs reopen after a restart as they were, each loading once it is used", async (t) => {

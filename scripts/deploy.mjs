@@ -3,15 +3,16 @@
 // A copy rather than an install: Pi installs through links, which Windows refuses without Developer Mode.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { replacePlugin } from "./install.mjs";
 import { nodeForPi } from "./pi-node.mjs";
 
 const PI = process.argv[2] ?? "default";
 const NAME = "quangthai.browser";
 /** What the server loads from node_modules as it runs. Everything else is built into the plugin. */
-const PACKAGES = ["playwright", "playwright-core"];
+const PACKAGES = ["axe-core", "playwright", "playwright-core"];
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const node = nodeForPi();
 
@@ -32,22 +33,27 @@ if (existsSync(folder)) {
 	const manifest = join(folder, "plugin.json");
 	if (!existsSync(manifest) || JSON.parse(readFileSync(manifest, "utf8")).name !== NAME)
 		throw new Error(`${folder} is not this plugin`);
-	rmSync(folder, { recursive: true });
 }
-mkdirSync(folder, { recursive: true });
-for (const file of readdirSync(root))
-	if (/\.(tsx?|css|md)$/.test(file) || ["plugin.json", "package.json", "LICENSE"].includes(file))
-		cpSync(join(root, file), join(folder, file));
-for (const name of PACKAGES)
-	cpSync(join(root, "node_modules", name), join(folder, "node_modules", name), { recursive: true });
+replacePlugin(
+	folder,
+	(next) => {
+		for (const file of readdirSync(root))
+			if (/\.(tsx?|css|md)$/.test(file) || ["plugin.json", "package.json", "LICENSE"].includes(file))
+				cpSync(join(root, file), join(next, file));
+		for (const name of PACKAGES)
+			cpSync(join(root, "node_modules", name), join(next, "node_modules", name), { recursive: true });
+	},
+	() => {
+		if (/^running/m.test(pi(["status"]).stdout ?? "")) {
+			const result = pi(["apply"]);
+			process.stdout.write(result.stdout ?? "");
+			process.stderr.write(result.stderr ?? "");
+			// Pi can report a failed facet and still exit successfully with "applied".
+			if (/\bfailed:\s*quangthai\.browser\b/i.test(`${result.stdout}\n${result.stderr}`) || result.status !== 0)
+				throw new Error("Pi apply failed. Check the plugin status before retrying.");
+			return;
+		}
+		console.log("Pi isn't running: it loads the plugin when it starts.");
+	},
+);
 console.log(`Copied to ${folder}`);
-
-if (/^running/m.test(pi(["status"]).stdout ?? "")) {
-	const result = pi(["apply"]);
-	process.stdout.write(result.stdout ?? "");
-	process.stderr.write(result.stderr ?? "");
-	// Pi can report a failed facet and still exit successfully with "applied".
-	if (/\bfailed:\s*quangthai\.browser\b/i.test(`${result.stdout}\n${result.stderr}`)) process.exit(1);
-	process.exit(result.status ?? 1);
-}
-console.log("Pi isn't running: it loads the plugin when it starts.");

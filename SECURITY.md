@@ -4,7 +4,7 @@ The Agent panel submits your task to the current conversation. The activity list
 
 Read-only is an in-memory, project-wide restriction on this plugin's agent tools. Server restart resets it. It blocks new interactive actions and signals pending browser calls to stop. It cannot undo actions already dispatched, prevent a page from running scripts, or constrain other tools. Read operations can expose sensitive page data, including accessibility labels and field contents. Use Take over before private work. Element references identify targets, not permissions.
 
-Named workspaces are shared across conversations within a project. Only the owner can list, modify or restore them. A snapshot stores page titles, HTTP(S) addresses, order, pins, active tab, fixed dimensions and available scroll positions. It excludes embedded URL credentials and omits queries and fragments by default. Titles and paths can still contain private information. Review the selection before saving. Workspaces do not copy cookies, form contents, screenshots or JavaScript state. Restored pages use the project's existing browser profile and may already be signed in. Delete named workspaces separately from clearing history or disabling automatic restore.
+Named workspaces are shared across conversations within a project. Only the owner can list, modify or restore them. A snapshot stores page titles, HTTP(S) addresses, order, pins, group names and colors, active tab, fixed dimensions and available scroll positions. It excludes embedded URL credentials and omits queries and fragments by default. Titles and paths can still contain private information. Review the selection before saving. Workspaces do not copy cookies, form contents, screenshots or JavaScript state. Restored pages use the project's existing browser profile and may already be signed in. Delete named workspaces separately from clearing history or disabling automatic restore.
 
 Screenshot edits stay in the viewer until you export or send them. Redact covers pixels with an opaque fill in the applied PNG. Editing does not remove the original content from the website, existing files, clipboard history or the separately saved Before image. A comparison includes that Before image. Check every image for sensitive content, especially near redaction edges.
 
@@ -54,7 +54,7 @@ Visual verification is owner-only. Each run reloads the page past its cache, wit
 
 ## Report privately
 
-[Report a vulnerability on GitHub](https://github.com/rolandkakonyi/pi-roam-browser/security/advisories/new) rather than opening a public issue. Include the Pi Roam and plugin versions, OS, expected boundary, what happened, and a minimal example using a local fixture or test account.
+[Report a vulnerability on GitHub](https://github.com/QuangThai/pi-roam-browser/security/advisories/new) rather than opening a public issue. Include the Pi Roam and plugin versions, OS, expected boundary, what happened, and a minimal example using a local fixture or test account.
 
 Do not attach real credentials, profiles, sign-in links, session transcripts or unredacted screenshots. For a transfer issue, use disposable files. Never test against someone else's session or data.
 

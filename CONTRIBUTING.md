@@ -1,6 +1,6 @@
 # Contributing to Pi Roam Browser
 
-Use [Issues](https://github.com/rolandkakonyi/pi-roam-browser/issues) for bugs and proposals. For a security concern, [report privately](SECURITY.md). Discuss broad changes to profile sharing, agent permissions or takeover before implementing them.
+Use [Issues](https://github.com/QuangThai/pi-roam-browser/issues) for bugs and proposals. For a security concern, [report privately](SECURITY.md). Discuss broad changes to profile sharing, agent permissions or takeover before implementing them.
 
 ## Run locally
 
@@ -19,11 +19,13 @@ On Linux, use `npm exec -- playwright install --with-deps chromium --no-shell` i
 
 The tests use disposable profiles, loopback sites and a scripted model. They do not need a personal browser session or model credentials. The end-to-end suite launches Pi Roam, a browser for its UI and a second browser for the streamed page.
 
-## Publish a release
+## Verify a release
 
-Keep `package.json`, `package-lock.json`, `plugin.json` and the changelog on the same version. Run the checks above and inspect `npm pack --dry-run --ignore-scripts`. Publish a GitHub Release tagged `v<version>` from a commit on `main`. Mark a prerelease version such as `v1.2.0-rc.1` as a GitHub prerelease. Stable releases publish to npm’s `latest` tag; prereleases use `next`. Drafts and tag pushes alone do not publish.
+Keep the version in `package.json`, `package-lock.json`, `plugin.json`, `plugin.ts` and the changelog in sync. Run `npm run check`, `npm test`, `npm run test:page` and `npm run test:release`. The release command needs tar. It checks the archive contents, installs locked runtime dependencies in a temporary directory and runs the browser E2E suite against the extracted plugin. A successful run writes the tested source archive and its SHA-256 checksum to `dist/`. The archive excludes local profiles, screenshots, development tools and dependencies.
 
-The npm package’s [trusted publisher](https://docs.npmjs.com/trusted-publishers/) must allow **npm publish** from GitHub Actions in `rolandkakonyi/pi-roam-browser`, workflow **publish.yml**, with no environment. The workflow uses OIDC and public provenance, not a stored npm token. Verify the published version with `npm view pi-roam-browser@<version> version`.
+This fork keeps npm publishing disabled. Install from the Git source as described in the README. The upstream npm package belongs to the original project.
+
+Local deployment stages files beside the plugins directory. If applying an update fails, the installer restores the previous files. Check Pi's status before retrying. If rollback itself fails, the error identifies the recovery directory.
 
 ## Where to make changes
 

@@ -24,20 +24,26 @@ export const BROWSER_SWITCHES = [
 	"evaluate",
 	"diagnostics",
 	"debug",
+	"checks",
 	"inspect",
 	"upload",
 	"download",
 ] as const;
 
 export function migrateBrowserSwitches(old: unknown, from: number) {
-	if (from !== 1 || !Array.isArray(old)) throw new Error("Unexpected browser switch data");
+	if ((from !== 1 && from !== 2) || !Array.isArray(old)) throw new Error("Unexpected browser switch data");
 	const disabled = old.map((value): (typeof BROWSER_SWITCHES)[number] | "manage" => {
 		if (value === "manage") return value;
 		const name = BROWSER_SWITCHES.find((tool) => tool === value);
 		if (!name) throw new Error("Unknown browser switch");
 		return name;
 	});
-	if (disabled.includes("diagnostics") && !disabled.includes("debug")) disabled.push("debug");
+	if (from === 1 && disabled.includes("diagnostics") && !disabled.includes("debug")) disabled.push("debug");
+	if (
+		(disabled.includes("debug") || disabled.includes("diagnostics") || disabled.includes("tabs")) &&
+		!disabled.includes("checks")
+	)
+		disabled.push("checks");
 	return disabled;
 }
 export const BrowserToolsKind = browserPlugin.thing("tools", toolSwitches(BROWSER_SWITCHES, "Browser tools"));

@@ -22,6 +22,8 @@ Open an owner-only session with a working folder on **This device**, then choose
 - **Windows:** Pi Roam installs from Git through links, which Windows refuses without Developer Mode. Clone the repository instead, then run `npm ci --ignore-scripts` and `npm run deploy`. Run the deploy again to update.
 - **Updates:** Install only sources you trust: plugin code runs on the server.
 
+In **More ? Browser settings**, check the installed version beside the project defaults. Turning off **Restore open tabs** requires confirmation when saving. It clears automatic session records for all conversations in the project and leaves open tabs and named workspaces intact.
+
 ## Try it
 
 > Open http://localhost:3000, try signing up with a test account, and check the console for errors.
@@ -41,10 +43,18 @@ Pi's browser tools open the pane without moving focus out of chat. You can also 
 - **Bookmarks and history.** Open More > Bookmarks and history to save the current page, search or remove entries, and reopen a page in a new tab. Projects keep up to 200 bookmarks and 300 recent addresses across conversations. History omits credentials, queries and fragments. Clear history applies to the selected conversation, including entries hidden by the search.
 - **Save a workspace.** Choose **More → Workspaces → Save tabs**. Name the group, select up to 50 web tabs and review the addresses. Enable **Keep query strings and fragments** only when needed for routes or filters. Each project can hold 30 workspaces with a combined limit of one million JSON characters. Turning off automatic tab restore leaves named workspaces intact.
 - **Resume a workspace.** Search by name, page title or address, then choose **Review → Open workspace**. Opening takes control from Pi and adds new tabs alongside your current tabs, including duplicates. Pins stay at the front. Only the saved active tab loads immediately, or the first selected tab if the active one was excluded. Fixed viewports are restored and scroll positions are used when available. Use **Update** to replace a saved group with a new selection. Renaming or deleting a saved group leaves open tabs alone.
-- **Session restore.** When restoring a session, only the selected tab gets a Chromium page immediately. Other saved tabs, including pinned ones, start asleep and load when selected. A crescent moon marks a sleeping tab. Hover over it to see its status and address. A pin still protects an opened tab from idle sleep.
+- **Group tabs.** Choose More → New tab group or search for it with `Ctrl+K`. Name the group, choose a color and select tabs. Each tab belongs to at most one group. Click the group name to collapse it. Active and pinned tabs stay visible. Use the group's ••• menu to rename it, change membership or ungroup without closing tabs. Search by group name in the command palette or tab switcher to find hidden tabs.
+- **Save a group.** In Workspaces → Save tabs, select a group to include its web tabs. Check the names, addresses and selection before saving. Reopening a workspace creates independent copies of its groups.
+- **Session restore.** The browser remembers group membership, colors, collapsed groups and the last observed scroll position when available. Pages that load content later may restore at a different position. Only the selected tab gets a Chromium page immediately. Other saved tabs, including pinned ones, start asleep and load when selected. A crescent moon marks a sleeping tab. Hover over it to see its status and address. A pin still protects an opened tab from idle sleep.
 - **Memory Saver.** Every 30 seconds the browser checks for background web tabs idle for at least five minutes. A tab marked **Sleeping** reloads on selection with its fixed viewport or Fit pane setting. The browser tries to restore the scroll position after the document loads. Pin a tab before leaving it to keep a dashboard, running job or in-memory draft alive. The check skips active and pinned tabs, conversations with commands in progress, documents with input or change events, detected form edits, editable content and playing media. It checks child frames too. Custom app state, back/forward history and session storage can be lost. The separate 30-minute project timeout still applies.
 - **Browser settings.** Use More > Browser settings to choose a default size for new tabs and the zoom for Fit pane. Recording history and restoring web tabs are enabled by default. Turning off history stops new records. Clear existing entries separately. Turning off restore removes saved tab lists across the project, including pins. Existing open pages remain until closed.
-- **Use the keyboard.** With the focus in the pane, `Ctrl+L` goes to the address, `Ctrl+R` reloads, `Ctrl+Shift+R` reloads without the cache, `Alt+←` and `Alt+→` go back and forward, and `Alt+T` and `Alt+W` open and close a tab. On a Mac, use `Cmd` for `Ctrl`, and `Cmd+[` and `Cmd+]` to go back and forward. Everywhere else the keys stay Pi's and your browser's. Change them in Pi's keyboard shortcuts; `Ctrl+K` lists them too.
+- **Find a command or page.** Press `Ctrl+K` inside the pane or choose More → Command palette. Search commands, other tabs, bookmarks, history and workspaces together. Try `hr` for Hard reload. Recent and frequent commands move to the top while the pane stays open. Select a workspace to review it before opening tabs.
+- **Switch tabs.** Press `Alt+Q` to see other tabs in order of recent use. In either list, type to filter, use ↑ and ↓ to move, Enter to choose and Esc to dismiss.
+- **View two tabs together.** Open at least two tabs, then choose More → Split view or search for `Split view` with `Ctrl+K`. Pick a reference tab from the list. Both pages keep their viewport sizes. Auto stacks them in a narrow pane. Choose Rows or Columns to override it, adjust the divider with the range control, or use Swap to exchange positions.
+- **Work on either page.** Click the reference preview or focus it and press Enter to make it active. Only the active page receives input. A sleeping tab loads when activated. Exit returns to one view and keeps both tabs open.
+- **Compare two views.** Compare freezes the current visible frames in display order. The left or top page is Before. Use Highlight, Slider or Side by side, adjust color tolerance or mark regions to ignore. For a closer comparison, match viewport sizes and scroll positions first. Press Esc to return to the live pages.
+- **Ask Pi.** Search for Analyze errors, Inspect layout or Review page to prepare an editable task. Choose Debug with Pi to open the debug panel.
+- **Use the keyboard.** With the focus in the pane, `Ctrl+L` goes to the address, `Ctrl+R` reloads, `Ctrl+Shift+R` reloads without the cache, `Alt+←` and `Alt+→` go back and forward, and `Alt+T` and `Alt+W` open and close a tab. On a Mac, use `Cmd` for `Ctrl`, and `Cmd+[` and `Cmd+]` to go back and forward. Everywhere else the keys stay Pi's and your browser's. Change these bindings in Pi's keyboard shortcuts.
 - **Take control.** Click **Take over**, change the address or interact with the page. Reading the address or the console leaves Pi at work. Pi's browser tools pause across the project until you click **Resume**. Closing the pane or sending a batch of comments does not resume control.
 - **Ask about an element.** Right-click it and choose **Ask Pi about this** or **Fix this**. Pi pauses while you write and, if it had the browser before, gets it back when you send or cancel. Hold Shift to right-click in the page itself.
 - **Open a local server.** An empty tab lists the web servers found on the usual development ports of the machine running Pi Roam. For another port, type its address.
@@ -64,11 +74,23 @@ Pi's browser tools open the pane without moving focus out of chat. You can also 
 - **Review and replay.** Use the arrows to reorder steps, × to remove a step or **Append** to keep recording. Restore the initial page, viewport and scroll position yourself. Choose **Replay**, review the steps and select **Run steps**. For manual steps, perform the action on the page and choose **Continue**. Stop cancels remaining steps. Changed pages or targets can interrupt playback. Replay uses short fixed delays, so slow pages may need another attempt.
 - **Keep a summary.** **Copy JSON** copies the action list for reference. It omits typed text, site addresses and replay signatures. Leaving the panel, changing tabs or resuming Pi discards the temporary recording. Save a test before leaving to run it later.
 
+### Accessibility audit
+
+Open a web page and choose **More → Accessibility audit** or search for it with `Ctrl+K`. The browser runs axe-core locally against the current main document. It checks automated WCAG A and AA rules through 2.2. Embedded frames are excluded. A clean result still needs manual keyboard, screen reader and interaction testing.
+
+**Violations**, **Manual review** and **Passed** count rules. Filter by impact and expand a rule for its WCAG references and up to five example targets with repair guidance. **Recheck** compares failing rule IDs with the previous run. A rule can leave the failing list because it became inapplicable or needs manual review.
+
+**Copy summary** copies rule information and counts. **Review with Pi** previews the request before you send it. The summary omits page URLs, selectors and page markup. The full details remain in the local dialog.
+
 ### Browser agent
 
 Open **Developer tools → Agent**. Choose **Review page**, **Check layout** or **Trace errors**, or write your own task. Edit the request before pressing **Send task**. Pi responds in the current conversation. **Activity** shows the latest 30 calls in this conversation with duration and outcome. **Clear activity** clears this list only.
 
-Turn on **Read-only** to limit the project's browser agent tools to tabs, read, inspect, screenshot, diagnostics and debug. This affects all conversations in the project until you turn it off or the plugin server restarts. Use **Take over** to pause all browser tool calls. These controls do not restrict other tools available to Pi.
+Choose **Agent → Checks** and select up to eight loaded web tabs. **Run checks** reads errors, failed requests (including HTTP 4xx and 5xx responses), broken images and horizontal overflow without switching tabs. Sleeping tabs stay asleep. **Review** means a check found an issue. **Incomplete** means the page is loading or some events were private during takeover. Counts can overlap. A pass covers only these four checks.
+
+**Recheck** checks the same tabs and URLs. If a target changed, use **Change tabs** to start again. **Analyze with Pi** sends measured results and opaque IDs to chat, excluding titles, URLs and page text. Pi can call the read-only `checks` tool with `targets` containing a `tab` ID and an optional previous `pageId`. The original check works without sending a message.
+
+Turn on **Read-only** to limit the project's browser agent tools to tabs, read, inspect, screenshot, diagnostics, debug and checks. This affects all conversations in the project until you turn it off or the plugin server restarts. Use **Take over** to pause all browser tool calls. These controls do not restrict other tools available to Pi.
 
 When programming with the browser tools, use `read({refs:true})` to request an accessibility snapshot with temporary element references. Copy the full `pi-ref:…` value from a reference into the selector argument of click or fill. Get fresh references after navigation, takeover or another reference snapshot. A read can also wait for a selector, for example `read({waitFor:"#results",state:"visible",timeout:5000})`. Supported states are visible, hidden, attached and detached. The wait defaults to five seconds and accepts 100–15,000 ms.
 
@@ -109,7 +131,7 @@ Drag the divider to change the page's actual viewport. Click the dimensions in t
 
 ## Before you sign in
 
-**Use test accounts.** Conversations have separate tabs but share a project's sign-ins and site storage. The conversation picker switches between the main agent and its subagents. A session without a project has its own profile. After 30 minutes without interaction Chromium closes. With restore enabled, its web tabs reopen at the next action, or with **Reopen** in the empty pane, and after Pi Roam restarts. Each loads again once you look at it, without its history, scroll position or unsent forms. Restored tab URLs omit HTTP usernames and passwords but keep queries and fragments, which may contain sensitive data. Tab addresses and site data stay in `quangthai.browser/` under Pi's data directory.
+**Use test accounts.** Conversations have separate tabs but share a project's sign-ins and site storage. The conversation picker switches between the main agent and its subagents. A session without a project has its own profile. After 30 minutes without interaction Chromium closes. With restore enabled, its web tabs reopen at the next action, or with **Reopen** in the empty pane, and after Pi Roam restarts. Each loads again once you look at it, without its back/forward history or unsent forms. The last recorded scroll position is restored when available. Restored tab URLs omit HTTP usernames and passwords but keep queries and fragments, which may contain sensitive data. Tab addresses and site data stay in `quangthai.browser/` under Pi's data directory.
 
 **Check the whole screen before sending.** Each comment includes a full viewport JPEG, the web origin and path, coordinates and available DOM and style details. Previously sent messages can be seen if you share the session later.
 
@@ -128,7 +150,7 @@ image(await tools.quangthai__browser__tools__screenshot({}));
 
 ## Contribute
 
-See [Contributing](CONTRIBUTING.md) for setup and tests. [Report a bug or suggest a feature](https://github.com/rolandkakonyi/pi-roam-browser/issues/new/choose). Report security concerns [privately](https://github.com/rolandkakonyi/pi-roam-browser/security/advisories/new).
+See [Contributing](CONTRIBUTING.md) for setup and tests. [Report a bug or suggest a feature](https://github.com/QuangThai/pi-roam-browser/issues/new). Report security concerns [privately](https://github.com/QuangThai/pi-roam-browser/security/advisories/new).
 
 ## License
 

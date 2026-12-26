@@ -1,8 +1,35 @@
 import assert from "node:assert/strict";
+import { mkdir, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { SavedTabs } from "../saved-tabs.ts";
 import { fixture } from "./fixture.ts";
+
+test("failed restore changes preserve the previous session and can be retried", async (t) => {
+	const { root } = await fixture(t);
+	const path = join(root, "restore.json");
+	const store = new SavedTabs(path);
+	await store.load();
+	const tabs = [{ id: "one", url: "https://example.org/", title: "Saved", pinned: true }];
+	store.set("main", tabs);
+	await store.write();
+	// Block only the temporary write, independent of OS permission semantics.
+	const blocked = `${path}.new`;
+	await mkdir(blocked);
+	const disable = { action: "preferences", settings: { ...store.settings, restore: false } } as const;
+	await assert.rejects(store.library("main", disable), /Could not save/);
+	assert.ok(store.settings.restore);
+	assert.deepEqual(store.get("main"), tabs);
+	const intact = new SavedTabs(path);
+	await intact.load();
+	assert.deepEqual(intact.get("main"), tabs);
+	await rmdir(blocked);
+	await store.library("main", disable);
+	const reopened = new SavedTabs(path);
+	await reopened.load();
+	assert.equal(reopened.settings.restore, false);
+	assert.deepEqual(reopened.get("main"), []);
+});
 
 test("explicit workspaces outlive automatic restore and only keep optional URL components by choice", async (t) => {
 	const { root } = await fixture(t);

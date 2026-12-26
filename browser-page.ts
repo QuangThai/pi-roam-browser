@@ -347,6 +347,11 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 		}
 		case "scroll":
 			if (command.x !== undefined && command.y !== undefined) await page.mouse.move(command.x, command.y);
+			else {
+				// A resize may leave the last pointer position outside the new surface.
+				const size = page.viewportSize();
+				if (size) await page.mouse.move(Math.floor(size.width / 2), Math.floor(size.height / 2));
+			}
 			signal?.throwIfAborted();
 			await page.mouse.wheel(command.dx, command.dy);
 			break;

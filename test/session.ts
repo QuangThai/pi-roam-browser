@@ -36,6 +36,12 @@ export async function session(server: TestServer, url: string, demoClick = false
 								code: 'return await tools.quangthai__browser__tools__click({selector:"#explore"})',
 							}),
 							"Clicked explore",
+							callAnswer("codemode", {
+								code: `const {active}=await tools.quangthai__browser__tools__tabs({});
+								await tools.quangthai__browser__tools__new({url:${JSON.stringify(new URL("/routes", url).href)}});
+								return tools.quangthai__browser__tools__select({tab:active});`,
+							}),
+							"Routes ready",
 						]
 					: []),
 				evaluate,
@@ -63,6 +69,14 @@ export async function session(server: TestServer, url: string, demoClick = false
 					return tree.includes("[ref=pi-ref:");`,
 				}),
 				"Agent review received",
+				callAnswer("codemode", {
+					code: `const {active}=await tools.quangthai__browser__tools__tabs({});
+					const result=await tools.quangthai__browser__tools__checks({targets:[{tab:active}]});
+					if(!result[0].report) throw new Error("Check missing");
+					return result[0].report.ready;`,
+				}),
+				"Tab checks received",
+				"Accessibility report received",
 			],
 		},
 		context,

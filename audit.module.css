@@ -1,0 +1,103 @@
+dialog.audit {
+	box-sizing: border-box;
+	width: min(38rem, 95cqw, 95vw);
+}
+.tally,
+.filter {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.tally button,
+.filter select {
+	font: inherit;
+	cursor: pointer;
+	background: transparent;
+	color: inherit;
+	border: 1px solid var(--line);
+	padding: 6px 9px;
+	border-radius: var(--radius);
+}
+.tally b {
+	font-variant-numeric: tabular-nums;
+	margin-inline-start: 4px;
+}
+.tally span,
+.filter small,
+.meta,
+.note,
+.notice {
+	font: var(--meta);
+	color: var(--muted);
+}
+.tally span {
+	margin-inline-start: auto;
+}
+.filter {
+	justify-content: space-between;
+	margin: 14px 0;
+}
+.filter select {
+	background: var(--semantic-color-background-canvas);
+	padding: 4px 8px;
+}
+.rule {
+	border-top: 1px solid var(--line);
+	padding-block: 2px;
+}
+.rule summary {
+	cursor: pointer;
+	padding: 10px 2px;
+	line-height: 1.5;
+}
+.rule summary:hover {
+	background: var(--hover);
+}
+.rule summary span {
+	display: inline-block;
+	font: var(--meta);
+	color: var(--muted);
+	text-transform: capitalize;
+	margin-inline: 4px 10px;
+}
+.rule [data-impact="critical"],
+.rule [data-impact="serious"] {
+	color: var(--semantic-color-text-negative);
+}
+.example {
+	margin: 8px 0 12px;
+	border-inline-start: 2px solid var(--line);
+	padding-inline-start: 10px;
+	white-space: pre-line;
+	line-height: 1.5;
+}
+.example code {
+	display: block;
+	color: var(--semantic-color-text-information);
+	margin-bottom: 4px;
+}
+.note {
+	margin-top: 16px;
+	line-height: 1.5;
+}
+.notice {
+	flex-basis: 100%;
+}
+.audit :is(button, select, summary):focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+@container (max-width: 26rem) {
+	.tally span {
+		flex-basis: 100%;
+		margin-top: 4px;
+	}
+	.tally button {
+		font: var(--meta);
+		padding: 5px;
+	}
+	.audit footer {
+		gap: 4px;
+	}
+}

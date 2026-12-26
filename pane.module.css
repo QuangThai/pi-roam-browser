@@ -1335,7 +1335,7 @@
 }
 .library {
 	box-sizing: border-box;
-	width: min(540px, 96vw);
+	width: min(540px, 96vw, 96cqw);
 	min-height: min(220px, 88vh);
 	max-height: min(500px, 88vh);
 	padding: 0;
@@ -1450,7 +1450,24 @@
 	margin-top: 2px;
 	font: var(--meta);
 }
+.release,
+.restoreWarning > div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.restoreWarning {
+	border-top: 1px solid var(--line);
+	padding-top: 10px;
+}
+.restoreWarning > div {
+	margin-top: 10px;
+	justify-content: flex-end;
+}
 .preferences {
+	grid-template-columns: minmax(0, 1fr);
 	display: grid;
 	gap: 1rem;
 }
@@ -1463,6 +1480,26 @@
 }
 .preferences input {
 	accent-color: var(--accent);
+}
+@container (max-width: 25rem) {
+	.libraryBody {
+		padding: 12px;
+	}
+	.preferences {
+		gap: 12px;
+	}
+	.preferences label:has(select) {
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.preferences select {
+		width: 100%;
+		max-width: none;
+	}
+	.library .panelHead button[aria-pressed] {
+		padding-inline: 5px;
+		font: var(--meta);
+	}
 }
 .preferences button {
 	justify-self: end;

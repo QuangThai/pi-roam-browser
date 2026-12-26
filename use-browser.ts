@@ -9,6 +9,7 @@ const loads: Command["action"][] = ["new", "navigate", "back", "forward", "reloa
 export function useBrowser(run: Run) {
 	const pane = useRef<HTMLDivElement>(null);
 	const [state, setState] = useState<BrowserState>();
+	const [reference, setReference] = useState<string>();
 	const human = useRef(false);
 	const [installation, setInstallation] = useState<string>();
 	const [installing, setInstalling] = useState(false);
@@ -20,10 +21,21 @@ export function useBrowser(run: Run) {
 	const pendingSize = useRef<Viewport | undefined>(undefined);
 	const busyUntil = useRef(0);
 	const wake = useRef<() => void>(() => {});
-	const poll = useEffectEvent((since?: number, knownTabs?: string) => {
+	const poll = useEffectEvent((previous?: BrowserState) => {
 		const size = pendingSize.current;
 		pendingSize.current = undefined;
-		return run({ action: "state", since, knownTabs, pane: size });
+		return run({
+			action: "state",
+			since: previous?.revision,
+			knownTabs: previous?.tabsVersion,
+			pane: size,
+			reference: reference
+				? {
+						tab: reference,
+						since: previous?.reference?.tab === reference ? previous.reference.revision : undefined,
+					}
+				: undefined,
+		});
 	});
 	useEffect(() => {
 		let closed = false;
@@ -37,7 +49,7 @@ export function useBrowser(run: Run) {
 			let interval = 250;
 			if (!document.hidden && pane.current?.checkVisibility?.() !== false) {
 				try {
-					const reply = await poll(previous?.revision, previous?.tabsVersion);
+					const reply = await poll(previous);
 					if (closed) return;
 					setConnectionError("");
 					setInstallation(reply.installation);
@@ -58,9 +70,24 @@ export function useBrowser(run: Run) {
 						)
 							next = { ...next, frame: previous.frame };
 					}
-					// Idle polls often contain identical metadata. Never serialize the base64 frame.
+					const ref = next?.reference;
+					if (
+						next &&
+						ref &&
+						!ref.frame &&
+						previous?.reference?.tab === ref.tab &&
+						previous.reference.revision === ref.revision
+					)
+						next = { ...next, reference: previous.reference };
+					// Idle polls often contain identical metadata. Never serialize either base64 frame.
 					const signature =
-						next && JSON.stringify({ ...next, frame: undefined, tabs: next.tabsVersion ? undefined : next.tabs });
+						next &&
+						JSON.stringify({
+							...next,
+							frame: undefined,
+							reference: ref && [ref.tab, ref.revision],
+							tabs: next.tabsVersion ? undefined : next.tabs,
+						});
 					if (metadata !== signature || previous?.frame !== next?.frame) setState(next);
 					metadata = signature;
 					previous = next;
@@ -140,6 +167,8 @@ export function useBrowser(run: Run) {
 	};
 	return {
 		waitForInput: () => queue.current,
+		reference,
+		setReference,
 		pane,
 		pendingSize,
 		state,

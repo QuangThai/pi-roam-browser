@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.0.0]
+
+- Show the plugin version in browser settings. Confirm disabling project-wide session restore and keep the previous settings and saved sessions if writing fails.
+- Verify the packed fork in a disposable Pi Roam with a clean runtime install and generate a SHA-256 checksum.
+- Stage local upgrades before replacing an installed plugin. Restore the previous files if Pi cannot apply the upgrade.
+
+### Added
+
+- Audit the active page with axe-core, filter findings by impact, inspect affected elements and compare failing rules after a change. Preview a summary before sharing it with Pi.
+
+- Check up to eight loaded tabs in one pass from Agent → Checks. Recheck the same URLs or ask Pi to analyze the results with the new read-only `checks` tool.
+
+- Organize tabs into named, colored groups. Collapse groups, find their tabs by name and save a selection to a workspace. Session restore keeps groups and recorded scroll positions.
+
+- View two live tabs together in adjustable rows or columns. Switch the active page, swap positions and compare frozen frames with a difference overlay, slider or side-by-side view.
+
+- Open the browser command palette with Ctrl+K and switch recent tabs with Alt+Q. Search saved pages and workspaces, run pane commands and prepare tasks for Pi. Both shortcuts follow Pi's keyboard settings.
+
 ### Changed
 
 - Keep tab titles visible beside a sleep indicator. Arrange developer tools in rows that fit the pane, distinguish the active tool with theme colors and give CSS color values more space in narrow panes.

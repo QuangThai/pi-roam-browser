@@ -3,7 +3,7 @@ import type { CDPSession, Page } from "playwright";
 import { AgentFeedback } from "./agent-feedback.ts";
 import { forgetTargets } from "./agent-targets.ts";
 import { diagnostics } from "./browser-page.ts";
-import type { Point, Viewport } from "./protocol.ts";
+import type { Point, TabGroup, Viewport } from "./protocol.ts";
 import { isWebPage, type SavedTab } from "./saved-tabs.ts";
 import { StylePreview } from "./style-preview.ts";
 
@@ -31,21 +31,36 @@ export class SleepingTab {
 	readonly id: string;
 	readonly url: string;
 	pinned: boolean;
+	group?: TabGroup;
 	waking?: Promise<Tab>;
 	private saved: SavedTab;
 	readonly position?: Point;
 	constructor(saved: SavedTab, position?: Point) {
 		this.saved = saved;
-		this.position = position;
+		this.position = position ?? saved.scroll;
+		this.group = saved.group;
 		this.id = saved.id;
 		this.url = saved.url;
 		this.pinned = !!saved.pinned;
 	}
 	save(active: boolean) {
-		return { ...this.saved, pinned: this.pinned || undefined, active: active || undefined };
+		return {
+			...this.saved,
+			group: this.group,
+			scroll: this.position,
+			pinned: this.pinned || undefined,
+			active: active || undefined,
+		};
 	}
 	describe() {
-		return { id: this.id, url: this.url, title: this.saved.title, pinned: this.pinned || undefined, sleeping: true };
+		return {
+			id: this.id,
+			url: this.url,
+			title: this.saved.title,
+			...(this.group && { group: this.group }),
+			pinned: this.pinned || undefined,
+			sleeping: true,
+		};
 	}
 }
 
@@ -99,6 +114,7 @@ export class Tab {
 
 	readonly id: string;
 	pinned: boolean;
+	group?: TabGroup;
 	readonly editor = new StylePreview();
 	readonly feedback = new AgentFeedback();
 	readonly page: Page;
@@ -119,6 +135,7 @@ export class Tab {
 		this.testView = undefined;
 	}
 	scroll?: Point;
+	private lastScroll?: Point;
 	title: string;
 	private nextTitle = 0;
 	private icon?: string;
@@ -133,6 +150,8 @@ export class Tab {
 	constructor(page: Page, paused: () => boolean, changed: () => void, saved?: SavedTab) {
 		this.page = page;
 		this.pinned = saved?.pinned ?? false;
+		this.group = saved?.group;
+		this.restoreScroll = saved?.scroll;
 		this.id = saved?.id ?? randomUUID();
 		this.title = saved?.title ?? "";
 		this.url = saved?.url ?? "";
@@ -149,6 +168,7 @@ export class Tab {
 			this.feedback.clearTarget();
 			this.arriving = false;
 			this.nextTitle = 0;
+			this.lastScroll = undefined;
 
 			const url = frame.url();
 			if (isWebPage(url)) this.url = url;
@@ -196,6 +216,7 @@ export class Tab {
 			id: this.id,
 			pinned: this.pinned || undefined,
 			title: this.title,
+			...(this.group && { group: this.group }),
 			url,
 			icon: watch ? this.icon : undefined,
 			failed: this.failed ? this.url : undefined,
@@ -211,6 +232,8 @@ export class Tab {
 			pinned: this.pinned || undefined,
 			url: this.url,
 			title: this.title.slice(0, 300),
+			group: this.group,
+			scroll: this.restoreScroll ?? this.lastScroll,
 			active: active || undefined,
 			viewport,
 		};
@@ -243,6 +266,7 @@ export class Tab {
 	/** Another page is about to take the place of a reopened one: don't load that first. */
 	skip() {
 		this.unloaded = false;
+		this.restoreScroll = undefined;
 	}
 
 	async resize({ width, height }: Viewport) {
@@ -306,6 +330,7 @@ export class Tab {
 				if (this.scroll && (this.scroll.x !== metadata.scrollOffsetX || this.scroll.y !== metadata.scrollOffsetY))
 					this.feedback.clearTarget();
 				this.scroll = { x: metadata.scrollOffsetX, y: metadata.scrollOffsetY };
+				this.lastScroll = { x: Math.round(this.scroll.x), y: Math.round(this.scroll.y) };
 				this.revision = ++revision;
 			});
 			await session.send("Page.startScreencast", { format: "jpeg", quality: 80 });

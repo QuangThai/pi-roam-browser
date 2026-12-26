@@ -51,4 +51,4 @@ jobs:
           EOF
       - run: npm test
       - run: npm run test:page
-      - run: npm run test:e2e
+      - run: npm run test:release

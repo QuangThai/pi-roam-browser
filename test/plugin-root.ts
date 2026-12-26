@@ -9,6 +9,7 @@ export const localServer = process.platform === "win32" ? { leaveOut: ["ssh"] } 
 
 // Pi forbids nested plugins: the built-ins live under the checkout's node_modules in a development install.
 export async function pluginRoot(t: Pick<TestContext, "after">) {
+	if (process.env.PI_BROWSER_RELEASE_ROOT) return realpath(process.env.PI_BROWSER_RELEASE_ROOT);
 	const source = fileURLToPath(new URL("../", import.meta.url));
 	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-browser-test-")));
 	t.after(() => rm(root, { recursive: true, force: true }));

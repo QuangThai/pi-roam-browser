@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { shortUrl } from "./address.ts";
 import { IconAction } from "./controls.tsx";
 import styles from "./pane.module.css";
-import type { BrowserState, Command, Library, Viewport } from "./protocol.ts";
+import { browserVersion } from "./plugin.ts";
+import type { BrowserState, Command, Library, Preferences, Viewport, Workspace } from "./protocol.ts";
 import type { Run } from "./use-browser.ts";
 import { presets, zooms } from "./viewport.tsx";
 import { Workspaces } from "./workspaces.tsx";
@@ -14,6 +15,7 @@ export type Section = (typeof sections)[number];
 type Props = {
 	tabs: BrowserState["tabs"];
 	initial: Section;
+	workspace?: Workspace;
 	run: Run;
 	tab: BrowserState["tabs"][number] | undefined;
 	close: () => void;
@@ -24,13 +26,14 @@ type Props = {
 function dimensions(size?: Viewport) {
 	return size ? `${size.width} × ${size.height}` : "";
 }
-export function LibraryDialog({ initial, run, tab, tabs, close, visit, apply }: Props) {
+export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit, apply }: Props) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [section, setSection] = useState(initial);
 	const [data, setData] = useState<Library>();
 	const [query, search] = useState("");
 	const [confirm, setConfirm] = useState(false);
 	const [notice, setNotice] = useState("");
+	const [disabling, requestDisable] = useState<Preferences>();
 	const [pending, setPending] = useState(false);
 	async function update(command: Command) {
 		setPending(true);
@@ -86,6 +89,7 @@ export function LibraryDialog({ initial, run, tab, tabs, close, visit, apply }: 
 						aria-pressed={section === name}
 						onClick={() => {
 							setSection(name);
+							requestDisable(undefined);
 							search("");
 							setConfirm(false);
 							setNotice("");
@@ -100,7 +104,9 @@ export function LibraryDialog({ initial, run, tab, tabs, close, visit, apply }: 
 				</IconAction>
 			</div>
 			<div className={styles.libraryBody} key={section}>
-				{section === "Workspaces" && <Workspaces run={run} tabs={tabs} active={tab?.id} close={close} />}
+				{section === "Workspaces" && (
+					<Workspaces initial={workspace} run={run} tabs={tabs} active={tab?.id} close={close} />
+				)}
 				{data && (bookmarks || section === "History") && (
 					<>
 						<div className={styles.librarySearch}>
@@ -262,23 +268,32 @@ export function LibraryDialog({ initial, run, tab, tabs, close, visit, apply }: 
 				{data && section === "Settings" && (
 					<form
 						className={styles.preferences}
+						onChange={() => {
+							requestDisable(undefined);
+							setNotice("");
+						}}
 						onSubmit={(e) => {
 							e.preventDefault();
 							const values = new FormData(e.currentTarget);
 							const size = String(values.get("size"));
 							const [width, height] = size.split(" × ").map(Number);
-							void update({
-								action: "preferences",
-								settings: {
-									zoom: Number(values.get("zoom")),
-									restore: values.has("restore"),
-									remember: values.has("remember"),
-									viewport: size ? { width, height } : undefined,
-								},
-							});
+							const settings = {
+								zoom: Number(values.get("zoom")),
+								restore: values.has("restore"),
+								remember: values.has("remember"),
+								viewport: size ? { width, height } : undefined,
+							};
+							if (data.settings.restore && !settings.restore) {
+								requestDisable(settings);
+								return;
+							}
+							void update({ action: "preferences", settings });
 						}}
 					>
-						<small>Defaults for this project</small>
+						<div className={styles.release}>
+							<small>Defaults for this project</small>
+							<small>Pi Roam Browser v{browserVersion}</small>
+						</div>
 						<label>
 							New tab size
 							<select name="size" defaultValue={current}>
@@ -314,12 +329,45 @@ export function LibraryDialog({ initial, run, tab, tabs, close, visit, apply }: 
 							<input type="checkbox" name="restore" defaultChecked={data.settings.restore} />
 							Restore open tabs
 						</label>
-						<small>
-							Turning off restore removes saved tabs, including pins. Open tabs stay open until Chromium closes.
-						</small>
-						<Button type="submit" disabled={pending} density="compact" hierarchy="primary">
-							Save settings
-						</Button>
+						{disabling ? (
+							<div className={styles.restoreWarning}>
+								<small role="alert">
+									Turning off restore clears saved tabs, pins and groups in every conversation in this project.
+									Open tabs and named workspaces stay available.
+								</small>
+								<div>
+									<Button
+										type="button"
+										hierarchy="secondary"
+										density="compact"
+										disabled={pending}
+										onClick={(e) => {
+											const field = e.currentTarget.form?.elements.namedItem("restore");
+											if (field instanceof HTMLInputElement) field.checked = true;
+											requestDisable(undefined);
+										}}
+									>
+										Cancel
+									</Button>
+									<Button
+										type="button"
+										hierarchy="primary"
+										density="compact"
+										disabled={pending}
+										onClick={() => {
+											requestDisable(undefined);
+											void update({ action: "preferences", settings: disabling });
+										}}
+									>
+										Turn off restore
+									</Button>
+								</div>
+							</div>
+						) : (
+							<Button type="submit" disabled={pending} density="compact" hierarchy="primary">
+								Save settings
+							</Button>
+						)}
 					</form>
 				)}
 				{pending && !data && <p>Loading…</p>}

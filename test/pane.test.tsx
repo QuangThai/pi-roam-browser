@@ -61,7 +61,7 @@ it("retains tab labels on frame-only updates and accepts a replacement tab list"
 	replace = true;
 	await page.screen.findByRole("button", { name: "Second title" });
 });
-async function render(logs?: string[]) {
+async function render(logs?: string[], saved?: Reply) {
 	const commands: Command[] = [];
 	const batches: { notes: Annotation[]; message: string }[] = [];
 	const state = { ...initial };
@@ -70,6 +70,7 @@ async function render(logs?: string[]) {
 			return { state: { ...state, frame: command.since === state.revision ? undefined : state.frame } };
 		if (command.action === "servers") return { servers: [{ url: "http://localhost:5173/", title: "Shop" }] };
 		if (command.action !== "diagnostics") commands.push(command);
+		if (saved && (command.action === "library" || command.action === "workspaces")) return saved;
 		switch (command.action) {
 			case "takeover":
 				state.control = "human";
@@ -524,14 +525,14 @@ it("runs the pane's keys from the page, and passes every other key on to it", as
 	await page.screen.findByText("You have control");
 	surface.focus();
 	await page.user.keyboard("{Control>}r{/Control}{Control>}{Shift>}R{/Shift}{/Control}{Alt>}{ArrowLeft}{/Alt}");
-	await page.user.keyboard("{Control>}k{/Control}");
+	await page.user.keyboard("{Control>}b{/Control}");
 	await waitFor(() =>
 		assert.deepEqual(commands, [
 			{ action: "takeover" },
 			{ action: "reload" },
 			{ action: "reload", hard: true },
 			{ action: "back" },
-			{ action: "key", key: "Control+k" },
+			{ action: "key", key: "Control+b" },
 		]),
 	);
 	await page.user.keyboard("{Control>}l{/Control}");
@@ -564,6 +565,112 @@ it("keeps the focus in the pane as tabs come and go, starting a new one in its a
 	state.active = "1";
 	state.revision++;
 	await waitFor(() => assert.ok(document.activeElement?.hasAttribute("data-browser-pane")));
+});
+
+it("finds abbreviated commands, remembers a selection and stages AI review without sending", async () => {
+	stubDialogs();
+	const { commands, batches } = await render();
+	const show = async () => {
+		(await page.screen.findByRole("application")).focus();
+		await page.user.keyboard("{Control>}k{/Control}");
+		return page.screen.findByRole("combobox", { name: "Command palette" });
+	};
+	await page.user.type(await show(), "hr{Enter}");
+	await waitFor(() => assert.deepEqual(commands.at(-1), { action: "reload", hard: true }));
+	const input = await show();
+	assert.match(page.screen.getAllByRole("option")[0].textContent ?? "", /RecentHard reload/);
+	await page.user.type(input, "review page{Enter}");
+	const task = (await page.screen.findByLabelText("Browser task")) as HTMLTextAreaElement;
+	assert.match(task.value, /usability/);
+	await page.user.type(await show(), "inspect layout{Enter}");
+	await waitFor(() => assert.match(task.value, /clipped content/));
+	assert.deepEqual(batches, []);
+});
+
+it("searches open tabs and saved pages together and previews a workspace before restoring", async () => {
+	stubDialogs();
+	const { surface, commands, state } = await render(undefined, {
+		library: {
+			bookmarks: [{ title: "Đường mòn", url: `${url}walk` }],
+			history: [{ url: `${url}duong/history`, time: 1 }],
+			devices: [],
+			settings: { zoom: 100, restore: true, remember: true },
+		},
+		workspaces: [
+			{ name: "Hiking", id: "a", revision: "1", updated: 1, full: false, tabs: [{ title: "Duong", url }] },
+		],
+	});
+	state.tabs = [...state.tabs, { id: "2", title: "Duong docs", url }];
+	await page.screen.findByText("Duong docs");
+	surface.focus();
+	await page.user.keyboard("{Control>}k{/Control}");
+	const input = await page.screen.findByRole("combobox", { name: "Command palette" });
+	await page.user.type(input, "duong");
+	await waitFor(() => assert.equal(page.screen.getAllByRole("option").length, 4));
+	await page.user.clear(input);
+	await page.user.type(input, "hiking{Enter}");
+	await page.screen.findByText(/Open 1 new tab alongside/);
+	assert.ok(!commands.some((c) => c.action === "restoreWorkspace"));
+});
+
+it("keeps the reference frame across polls, swaps input targets and exits when the reference closes", async () => {
+	stubDialogs();
+	const first = initial.tabs[0];
+	const second = { id: "2", title: "Second", url };
+	let tabs = [first, second];
+	let active = first;
+	let reused = false;
+	const actions: Command[] = [];
+	page.render(
+		<BrowserPane
+			send={async () => {}}
+			run={async (command) => {
+				if (command.action === "state") {
+					const request = command.reference;
+					const other = tabs.find((t) => t.id !== active.id && t.id === request?.tab);
+					if (other && request?.since === 9) reused = true;
+					return {
+						state: {
+							...initial,
+							tabs,
+							active: active.id,
+							reference: other
+								? { tab: other.id, revision: 9, frame: request?.since === 9 ? undefined : "AQ==" }
+								: undefined,
+						},
+					};
+				}
+				if (command.action === "takeover" || command.action === "switch") actions.push(command);
+				if (command.action === "switch") active = second;
+				return {};
+			}}
+		/>,
+	);
+	(await page.screen.findByRole("application")).focus();
+	await page.user.keyboard("{Control>}k{/Control}");
+	await page.user.type(await page.screen.findByRole("combobox", { name: "Command palette" }), "split view{Enter}");
+	await waitFor(() => assert.ok(reused));
+	assert.match(page.screen.getByAltText("Reference page").getAttribute("src") ?? "", /AQ==/);
+	await click("Swap");
+	assert.deepEqual(actions, []);
+	await click("Activate Second");
+	await page.screen.findByRole("button", { name: "Activate Example" });
+	assert.deepEqual(actions, [{ action: "takeover" }, { action: "switch", tab: "2" }]);
+	tabs = [second];
+	await waitFor(() => assert.ok(!page.screen.queryByLabelText("Reference tab")));
+});
+
+it("switches tabs by keyboard without loading the saved library", async () => {
+	stubDialogs();
+	const { commands, state } = await render();
+	state.tabs = [...state.tabs, { id: "2", title: "Docs", url }, { id: "3", title: "Settings", url }];
+	await page.screen.findByText("Docs");
+	(await page.screen.findByRole("application")).focus();
+	await page.user.keyboard("{Alt>}q{/Alt}");
+	assert.equal(document.activeElement?.getAttribute("aria-label"), "Switch tabs");
+	assert.deepEqual(commands, []);
+	await page.user.keyboard("{ArrowDown}{Enter}");
+	assert.deepEqual(commands, [{ action: "takeover" }, { action: "switch", tab: "3" }]);
 });
 
 it("offers a hard reload with its keys in the menu", async () => {

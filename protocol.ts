@@ -51,6 +51,7 @@ export const parameters = {
 	scroll: { dx: num(), dy: num(), x: opt(num()), y: opt(num()) },
 	evaluate: { script: str({ max: 1_000_000 }) },
 	diagnostics: { panel },
+	checks: { targets: arr(obj({ ...tab, pageId: opt(str({ min: 1, max: 64 })) })) },
 	debug: { tab: opt(tab.tab), pageId: opt(str({ min: 1, max: 64 })) },
 	inspect: position,
 	upload: file,
@@ -68,6 +69,9 @@ export type Preferences = Static<typeof Preferences>;
 export type Device = Static<typeof Device>;
 const workspaceName = str({ min: 1, max: 80 });
 const workspaceRef = { id: tab.tab, revision: tab.tab };
+const groupColor = oneOf("blue", "green", "amber", "purple", "rose");
+export const TabGroup = obj({ id: tab.tab, name: workspaceName, color: groupColor, collapsed: bool() });
+export type TabGroup = Static<typeof TabGroup>;
 export const Workspace = obj({
 	...workspaceRef,
 	name: workspaceName,
@@ -79,6 +83,7 @@ export const Workspace = obj({
 			title: str({ max: 300 }),
 			active: opt(bool()),
 			pinned: opt(bool()),
+			group: opt(TabGroup),
 			viewport: opt(obj(parameters.resize)),
 			scroll: opt(obj(position)),
 		}),
@@ -160,6 +165,9 @@ export const Workflow = obj({ name: workflowName, start: route, steps: arr(workf
 export type Workflow = Static<typeof Workflow>;
 export type RecordedTarget = { signature: string; tag: string; route?: string; selector?: string };
 export const Command = union([
+	obj({ action: lit("editGroup"), id: opt(tab.tab), name: workspaceName, color: groupColor, tabs: arr(tab.tab) }),
+	obj({ action: lit("collapseGroup"), id: tab.tab, collapsed: bool() }),
+	obj({ action: lit("ungroup"), id: tab.tab }),
 	obj({ action: lit("workspaces") }),
 	obj({
 		action: lit("saveWorkspace"),
@@ -216,12 +224,14 @@ export const Command = union([
 		action: lit("state"),
 		since: opt(int()),
 		knownTabs: opt(str({ max: 64 })),
+		reference: opt(obj({ ...tab, since: opt(int()) })),
 		pane: opt(obj(parameters.resize)),
 	}),
 	obj({ action: oneOf("install", "servers", "takeover", "resume", "fit") }),
 	obj({ action: lit("annotate"), expected: opt(selector), ...position, width: opt(num()), height: opt(num()) }),
 	obj({ action: oneOf("back", "forward", "tabs", "screenshot") }),
 	obj({ action: lit("read"), ...parameters.read }),
+	obj({ action: lit("audit"), ...tab, url }),
 	obj({ action: lit("agentControl"), readOnly: opt(bool()), clear: opt(bool()) }),
 	obj({ action: lit("reload"), ...parameters.reload }),
 	obj({ action: lit("new"), ...parameters.new }),
@@ -238,6 +248,7 @@ export const Command = union([
 	obj({ action: lit("scroll"), ...parameters.scroll }),
 	obj({ action: lit("evaluate"), ...parameters.evaluate }),
 	obj({ action: lit("diagnostics"), ...parameters.diagnostics }),
+	obj({ action: lit("checks"), ...parameters.checks }),
 	obj({ action: lit("debug"), ...parameters.debug }),
 	obj({ action: lit("inspect"), ...parameters.inspect }),
 	obj({ action: lit("upload"), ...parameters.upload }),
@@ -266,6 +277,7 @@ export type AgentActivity = {
 	point?: Point;
 	region?: Region;
 };
+export type TabCheck = { tab: string; report: DebugReport } | { tab: string; reason: string };
 export type DebugReport = {
 	tab: string;
 	pageId: string;
@@ -300,6 +312,7 @@ export type BrowserState = {
 		icon?: string;
 		sleeping?: boolean;
 		pinned?: boolean;
+		group?: TabGroup;
 	}[];
 	active: string;
 	fitPane: boolean;
@@ -307,6 +320,7 @@ export type BrowserState = {
 	control: "agent" | "human" | "idle";
 	revision: number;
 	frame?: string;
+	reference?: { tab: string; revision: number; frame?: string };
 	/** How many tabs reopen, once Chromium has closed. */
 	closed?: number;
 };
@@ -390,7 +404,17 @@ export type AgentEntry = {
 	status: "Running" | "Done" | "Failed" | "Blocked" | "Interrupted";
 	duration?: number;
 };
+export type AuditFinding = {
+	id: string;
+	help: string;
+	impact: string;
+	tags: string[];
+	count: number;
+	examples: { target: string; fix: string }[];
+};
+export type AuditReport = { version: string; passed: number; violations: AuditFinding[]; incomplete: AuditFinding[] };
 export type Reply = {
+	audit?: AuditReport;
 	agentLog?: AgentEntry[];
 	agentReadOnly?: boolean;
 	workspaces?: Workspace[];

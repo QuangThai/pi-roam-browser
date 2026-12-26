@@ -1,10 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { BrowserContext, chromium, Page } from "playwright";
+import { auditPage } from "./audit-page.ts";
 import { pageAction } from "./browser-page.ts";
 import { scanPage } from "./debug-scan.ts";
 import { profilePage } from "./performance-profile.ts";
-import { type AgentEntry, type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
+import {
+	type AgentEntry,
+	type BrowserState,
+	type Command,
+	parameters,
+	type Reply,
+	type Scope,
+	type TabCheck,
+} from "./protocol.ts";
 import { recorderStep } from "./recorder.ts";
 import { responsiveShots, verifyPage } from "./responsive-shots.ts";
 import { type SavedTab, SavedTabs } from "./saved-tabs.ts";
@@ -36,6 +45,7 @@ function sameTabs(previous: BrowserState["tabs"], next: BrowserState["tabs"]) {
 				t.url === old.url &&
 				t.failed === old.failed &&
 				t.pinned === old.pinned &&
+				t.group === old.group &&
 				t.sleeping === old.sleeping &&
 				t.icon === old.icon
 			);
@@ -344,6 +354,17 @@ class Project {
 				agentLog: this.logs.get(conversation)?.map((entry) => ({ ...entry })) ?? [],
 			};
 		}
+		if (!agent && command.action === "audit") {
+			const group = this.groups.get(conversation);
+			const target = group?.active;
+			if (!target || target.page.url() !== command.url || target.id !== command.tab || !/^https?:/.test(command.url))
+				throw new Error("Select a loaded web page to audit.");
+			const audit = await auditPage(target.page);
+			if (this.groups.get(conversation)?.active !== target || target.page.url() !== command.url)
+				throw new Error("Page changed during audit.");
+			return { audit };
+		}
+		if (!agent && command.action === "checks") return this.checks(conversation, command.targets);
 		if (!agent) return this.execute(scope, command);
 		const signal = this.access.signal;
 		signal.throwIfAborted();
@@ -358,13 +379,19 @@ class Project {
 		if (rows.length > 30) rows.pop();
 		this.logs.set(conversation, rows);
 		try {
-			if (this.readOnly && !["tabs", "read", "inspect", "screenshot", "diagnostics", "debug"].includes(action)) {
+			if (
+				this.readOnly &&
+				!["tabs", "read", "inspect", "screenshot", "diagnostics", "debug", "checks"].includes(action)
+			) {
 				entry.status = "Blocked";
 				throw new Error(
-					"Read-only browser mode. Only tabs, read, inspect, screenshot, diagnostics and debug are available.",
+					"Read-only browser mode. Only tabs, read, inspect, screenshot, diagnostics, debug and checks are available.",
 				);
 			}
-			const reply = await this.execute(scope, command);
+			const reply =
+				command.action === "checks"
+					? await this.checks(conversation, command.targets)
+					: await this.execute(scope, command);
 			entry.status = "Done";
 			return reply;
 		} catch (error) {
@@ -373,6 +400,31 @@ class Project {
 		} finally {
 			entry.duration = Math.round(performance.now() - start);
 		}
+	}
+	private async checks(conversation: string, targets: Extract<Command, { action: "checks" }>["targets"]) {
+		if (!targets.length || targets.length > 8 || new Set(targets.map((t) => t.tab)).size !== targets.length)
+			throw new Error("Choose 1 to 8 distinct tabs.");
+		const signal = this.access.signal;
+		signal.throwIfAborted();
+		const group = this.groups.get(conversation);
+		// Only inspect existing renderers. Never open a conversation or wake a sleeping tab.
+		const result = await Promise.all(
+			targets.map(async ({ tab, pageId }): Promise<TabCheck> => {
+				const target = group?.tabs.find((t) => t.id === tab);
+				if (!group || !target) return { tab, reason: "Tab unavailable" };
+				if (!(target instanceof Tab)) return { tab, reason: "Sleeping" };
+				if (!/^https?:/.test(target.page.url())) return { tab, reason: "Not a loaded web page" };
+				try {
+					const report = await scanPage(target, pageId);
+					if (group.tabs.includes(target) && this.groups.get(conversation) === group) return { tab, report };
+				} catch {
+					// Do not expose page exceptions or addresses in reports.
+				}
+				return { tab, reason: "Page changed or unavailable" };
+			}),
+		);
+		signal.throwIfAborted();
+		return { result };
 	}
 	private async execute(scope: Scope, command: Command): Promise<Reply> {
 		const { agent, conversation } = scope;
@@ -393,7 +445,9 @@ class Project {
 			action === "saveWorkspace" ||
 			action === "renameWorkspace" ||
 			action === "deleteWorkspace";
+		const grouping = action === "editGroup" || action === "collapseGroup" || action === "ungroup";
 		const gesture =
+			!grouping &&
 			!agent &&
 			!poll &&
 			!library &&
@@ -533,8 +587,9 @@ class Project {
 					title: saved.title,
 					active: saved.active,
 					pinned: saved.pinned,
+					group: saved.group,
 					viewport: saved.viewport,
-					scroll: t instanceof Tab ? (t.restoreScroll ?? t.scroll) : t.position,
+					scroll: saved.scroll,
 				};
 			});
 			return { workspaces: await this.saved.workspaces(command, snapshot) };
@@ -622,12 +677,42 @@ class Project {
 	}
 
 	private async act(group: Group, command: Command, folder: string, signal?: AbortSignal): Promise<Reply> {
+		if (command.action === "editGroup" || command.action === "collapseGroup" || command.action === "ungroup") {
+			const members = group.tabs.filter((t) => command.id && t.group?.id === command.id);
+			if (command.id && !members.length) throw new Error("This tab group no longer exists.");
+			if (command.action === "editGroup") {
+				const name = command.name.trim();
+				if (!name) throw new Error("Enter a group name.");
+				const selected = group.tabs.filter((t) => command.tabs.includes(t.id));
+				if (!selected.length || selected.length !== command.tabs.length)
+					throw new Error("The selected tabs changed. Review them again.");
+				const next = {
+					id: command.id ?? randomUUID(),
+					name,
+					color: command.color,
+					collapsed: members[0]?.group?.collapsed ?? false,
+				};
+				for (const t of members) t.group = undefined;
+				for (const t of selected) t.group = next;
+			} else {
+				for (const t of members)
+					t.group = command.action === "ungroup" ? undefined : { ...t.group!, collapsed: command.collapsed };
+			}
+			this.changed();
+			return {};
+		}
 		if (command.action === "restoreWorkspace") {
 			const workspace = this.saved.workspace(command);
+			const groups = new Map<string, string>();
 			const additions = workspace.tabs.map(({ scroll, ...saved }) => {
 				const url = new URL(saved.url);
 				if (!/^https?:$/.test(url.protocol) || url.username || url.password)
 					throw new Error("Unsupported workspace URL.");
+				if (saved.group) {
+					const id = groups.get(saved.group.id) ?? randomUUID();
+					groups.set(saved.group.id, id);
+					saved.group = { ...saved.group, id };
+				}
 				return new SleepingTab({ ...saved, id: randomUUID() }, scroll);
 			});
 			const current = additions[workspace.tabs.findIndex((t) => t.active)] ?? additions[0];
@@ -656,7 +741,23 @@ class Project {
 		if (command.action === "state") {
 			if (group.active?.fitPane && !group.active.testView && command.pane) await group.active.resize(command.pane);
 			void group.active?.load();
-			return { state: await this.state(group, command.since, true, command.knownTabs) };
+			const state = await this.state(group, command.since, true, command.knownTabs);
+			const request = command.reference;
+			if (request && request.tab !== state.active) {
+				const other = group.tabs.find((t) => t.id === request.tab);
+				// Watching a second surface never wakes a sleeping tab or changes the input target.
+				if (other instanceof Tab) {
+					other.inactiveSince = Date.now();
+					await other.watch().catch(() => {});
+					if (group.tabs.includes(other) && other !== group.active)
+						state.reference = {
+							tab: other.id,
+							revision: other.revision,
+							frame: other.revision !== request.since ? other.frame : undefined,
+						};
+				}
+			}
+			return { state };
 		}
 		if (command.action === "tabs") return { result: await this.state(group) };
 		if (command.action === "pin") {

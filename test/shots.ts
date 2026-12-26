@@ -11,7 +11,14 @@ import { localServer, pluginRoot } from "./plugin-root.ts";
 import { session } from "./session.ts";
 
 const { values } = parseArgs({
-	options: { matrix: { type: "boolean" }, theme: { type: "string" }, name: { type: "string", default: "pane" } },
+	options: {
+		audit: { type: "boolean" },
+		settings: { type: "boolean" },
+		checks: { type: "boolean" },
+		matrix: { type: "boolean" },
+		theme: { type: "string" },
+		name: { type: "string", default: "pane" },
+	},
 });
 const out = resolve("shots");
 await mkdir(out, { recursive: true });
@@ -24,13 +31,17 @@ const site = createServer((request, response) => {
 		return;
 	}
 	response.setHeader("Content-Type", "text/html");
+	if (request.url === "/routes") {
+		response.end('<!doctype html><title>Saved routes</title><link rel="icon" href="data:,"><h1>Saved routes</h1>');
+		return;
+	}
 	response.end(`<!doctype html><title>Trail planner</title><meta name="viewport" content="width=device-width">
 		<style>body{margin:0;font:16px/1.5 system-ui;color:#1c2b24;background:#f5f7f2}header{padding:16px 24px;background:#fff;border-bottom:1px solid #dfe5da}
 		main{padding:32px 24px;max-width:720px}h1{font-size:32px;line-height:1.15;margin:0 0 12px}button{padding:10px 18px;border:0;border-radius:8px;background:${changed ? "#3958cf" : "#2f6b4a"};color:#fff;font:inherit}${changed ? "main{min-width:480px}" : ""}</style>
 		<header><b>Trail planner</b></header><main><h1>Find your next walk</h1><p>Forty marked routes, sorted by how long you have.</p><button id="explore">Explore routes</button></main>
 		<script>console.log("routes loaded: 40");console.warn("map tiles are slow");console.error("Failed to load avatar.png")${changed ? ';console.error("TypeError: routes.map is not a function")' : ""}</script><img src="/missing.png" hidden>`);
 });
-await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
+await new Promise<void>((done) => site.listen(Number(process.env.SHOT_SITE_PORT ?? 0), "127.0.0.1", done));
 const address = site.address();
 if (!address || typeof address === "string") throw new Error("The site has no port");
 const url = `http://127.0.0.1:${address.port}/`;
@@ -64,7 +75,70 @@ try {
 	await page.waitForTimeout(140);
 	await page.locator("[data-browser-pane]").screenshot({ path: join(out, `${values.name}-click.png`) });
 	await page.getByText("Clicked explore", { exact: true }).waitFor();
-	if (values.matrix) await matrix(page);
+	if (values.audit || values.settings) {
+		const pane = page.locator("[data-browser-pane]");
+		await pane.evaluate((el) =>
+			Object.assign(el.style, {
+				position: "fixed",
+				inset: "40px auto auto 20px",
+				height: "760px",
+				background: "var(--semantic-color-background-canvas)",
+				zIndex: "1000",
+			}),
+		);
+		for (const width of [280, 320, 360, 420, 600, 900]) {
+			await pane.evaluate((el, w) => {
+				el.style.width = `${w}px`;
+			}, width);
+			await page.emulateMedia({ colorScheme: width <= 320 ? "dark" : "light" });
+			await page.waitForTimeout(550);
+			await pane.getByRole("button", { name: "More browser actions" }).click();
+			const menu = page.getByRole("menu");
+			if (values.settings) {
+				await menu.getByText("Browser settings").click();
+				const settings = page.getByRole("dialog", { name: "Browser library" });
+				await settings.getByRole("button", { name: "Save settings" }).waitFor();
+				await settings.screenshot({ path: join(out, `${values.name}-settings-${width}.png`) });
+				await settings.getByLabel("Restore open tabs").uncheck();
+				await settings.getByRole("button", { name: "Save settings" }).click();
+				await settings.getByRole("alert").waitFor();
+				if (
+					await settings.evaluate(
+						(el) =>
+							el.getBoundingClientRect().width > el.closest("[data-browser-pane]")!.clientWidth + 1 ||
+							[...el.querySelectorAll("form,div")].some((d) => d.scrollWidth > d.clientWidth + 1),
+					)
+				)
+					throw new Error(`Settings overflow at ${width}`);
+				await settings.screenshot({ path: join(out, `${values.name}-confirm-${width}.png`) });
+				await page.keyboard.press("Escape");
+				await settings.waitFor({ state: "detached" });
+				continue;
+			}
+			await menu.getByText("Verify changes").waitFor();
+			await menu.screenshot({ path: join(out, `${values.name}-menu-${width}.png`) });
+			await menu.getByText("Accessibility audit").click();
+			const audit = page.getByRole("dialog", { name: "Accessibility audit" });
+			await audit.getByRole("button", { name: "Recheck" }).waitFor();
+			await audit.locator("summary").first().click();
+			if (
+				await audit.evaluate(
+					(el) =>
+						el.getBoundingClientRect().width > el.closest("[data-browser-pane]")!.clientWidth + 1 ||
+						el.scrollWidth > el.clientWidth + 1 ||
+						[...el.querySelectorAll("div")].some((d) => d.scrollWidth > d.clientWidth + 1),
+				)
+			)
+				throw new Error(`Audit overflow at ${width}`);
+			await audit.screenshot({ path: join(out, `${values.name}-report-${width}.png`) });
+			await page.keyboard.press("Escape");
+		}
+	} else if (values.checks) {
+		await page.getByRole("textbox", { name: "Message", exact: true }).fill("Open saved routes in a second tab");
+		await page.getByRole("button", { name: "Send", exact: true }).click();
+		await page.getByText("Routes ready", { exact: true }).waitFor();
+		await matrix(page);
+	} else if (values.matrix) await matrix(page);
 	else await shots(page);
 	if (server.errors.length || server.pageErrors.length)
 		throw new AggregateError([...server.errors, ...server.pageErrors], "Pi Roam reported errors during screenshots");
@@ -287,14 +361,76 @@ async function matrix(page: Page) {
 				]);
 				if (metrics[0] !== width || metrics[1] > width || metrics.slice(2).some((v) => v > 1))
 					throw new Error(JSON.stringify({ name, colorScheme, width, metrics }));
-				await pane.screenshot({ path: join(out, `${values.name}-${name}-${width}-${colorScheme}.png`) });
+				const target = name === "palette" ? pane.getByRole("dialog", { name: "Command palette" }) : pane;
+				if (
+					name === "palette" &&
+					(await target.evaluate(
+						(el) =>
+							el.scrollWidth > el.clientWidth + 1 ||
+							el.getBoundingClientRect().width >
+								el.parentElement!.closest("[data-browser-pane]")!.clientWidth + 1,
+					))
+				)
+					throw new Error(`Palette overflow at ${width}`);
+				await target.screenshot({ path: join(out, `${values.name}-${name}-${width}-${colorScheme}.png`) });
 			}
 		}
 	}
+	if (values.checks) {
+		await pane.getByRole("button", { name: "Developer tools", exact: true }).click();
+		await pane.getByRole("button", { name: "Agent", exact: true }).click();
+		await pane.getByRole("button", { name: "Checks", exact: true }).click();
+		await pane.getByRole("button", { name: "Select all", exact: true }).click();
+		await sweep("selected");
+		await pane.getByRole("button", { name: "Run checks" }).click();
+		await pane.getByText("1 of 2 passed").waitFor();
+		await sweep("results");
+		return;
+	}
+	await pane.getByRole("application").focus();
+	await page.keyboard.press("Control+k");
+	await sweep("palette");
+	await page.keyboard.press("Escape");
+	async function invoke(name: string) {
+		await pane.getByRole("application").focus();
+		await page.keyboard.press("Control+k");
+		await pane.getByRole("combobox", { name: "Command palette" }).fill(name);
+		await page.keyboard.press("Enter");
+	}
+	await invoke("Duplicate tab");
+	await pane.locator("li[data-active]").nth(1).waitFor();
+	await pane.getByRole("img", { name: "Browser page" }).waitFor();
+	await invoke("Split view");
+	await pane.getByAltText("Reference page").waitFor();
+	await sweep("split");
+	await pane.getByRole("button", { name: "Exit split view" }).click();
+	await sweep("ungrouped");
+	await invoke("New tab group");
+	const editor = pane.getByRole("dialog", { name: "New tab group" });
+	await editor.getByLabel("Group name").fill("Trail review");
+	await editor.getByRole("button", { name: "green" }).click();
+	await editor.getByRole("button", { name: "Select all" }).click();
+	await editor.screenshot({ path: join(out, `${values.name}-group-editor.png`) });
+	await editor.getByRole("button", { name: "Create group" }).click();
+	await pane.getByRole("button", { name: "Collapse Trail review" }).waitFor();
+	await sweep("groups");
+	await pane.getByRole("button", { name: "Collapse Trail review" }).click();
+	await pane.getByRole("button", { name: "Expand Trail review" }).waitFor();
+	await sweep("collapsed");
+	await pane.getByRole("button", { name: "Edit group Trail review" }).click();
+	await pane.getByRole("button", { name: "Ungroup tabs" }).click();
+	await pane.getByRole("button", { name: "Collapse Trail review" }).waitFor({ state: "detached" });
+	await invoke("Close tab");
+	await pane.locator("li[data-active]").first().waitFor({ state: "detached" });
 	await pane.getByRole("button", { name: "Developer tools", exact: true }).click();
 	await sweep("console");
 	await pane.getByRole("button", { name: "Agent", exact: true }).click();
 	await sweep("agent");
+	await pane.getByRole("button", { name: "Resume", exact: true }).click();
+	await pane.getByRole("button", { name: "Checks", exact: true }).click();
+	await pane.getByRole("button", { name: "Run checks" }).click();
+	await pane.getByText(/of 1 passed/).waitFor();
+	await sweep("checks");
 	await pane.getByRole("button", { name: "Elements" }).click();
 	await page.waitForTimeout(500);
 	await pane.getByRole("application").click({ position: { x: 90, y: 230 } });
