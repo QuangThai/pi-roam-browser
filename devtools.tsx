@@ -155,13 +155,12 @@ export function DevTools({
 	}
 	return (
 		<section className={styles.panel} aria-label="Developer tools panel">
-			<div className={styles.panelHead}>
+			<div className={`${styles.panelHead} ${styles.toolPicker}`} data-browser-tools="">
 				{tools.map((name) => (
 					<button type="button" key={name} aria-pressed={tool === name} onClick={() => onTool(name)}>
 						{name[0].toUpperCase() + name.slice(1)}
 					</button>
 				))}
-				<span className={styles.space} />
 				<IconAction label="Close developer tools" onClick={() => onTool(undefined)}>
 					<CloseIcon />
 				</IconAction>

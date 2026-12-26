@@ -38,9 +38,12 @@ npm run check
 npm test
 npm run test:page
 npm run test:e2e
-npm run shots -- --matrix --name audit7 --theme ../pi-roam-theme
+npm run shots -- --matrix --name stock22
+npm run shots -- --matrix --name themed22 --theme ../pi-roam-theme
 npm run shots -- --name final7 --theme ../pi-roam-theme
 npm run benchmark
 ```
 
-The matrix changes the pane width within a desktop host. It checks the pane, status, sections and forms for horizontal overflow in Console and Live CSS at 280, 320, 360, 420, 600 and 900 CSS pixels in both schemes. Screenshots go to the ignored shots directory. The broader walkthrough covers navigation, menus, diagnostics, screenshots, responsive preview, settings and fullscreen. These checks do not cover a physical touch device, a screen reader or a long-running production session.
+The matrix changes the pane width within a desktop host. It checks Console, Agent and Live CSS at 280, 320, 360, 420, 600 and 900 CSS pixels in light and dark modes. Both themes together cover 72 layouts. The checks measure horizontal overflow in the pane, status, sections, forms, tool picker, tool buttons and the Background input. The fixture uses a transparent background to exercise a longer color value. Server and page errors fail the run.
+
+Screenshots go to the ignored shots directory. The broader walkthrough covers navigation, menus, diagnostics, screenshots, responsive preview, settings and fullscreen. These checks do not cover a physical touch device, a screen reader or a long-running production session.

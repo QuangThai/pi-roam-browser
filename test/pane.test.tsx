@@ -193,6 +193,16 @@ it("stops subsequent steps on Stop and when leaving the recorder", async () => {
 	}
 });
 
+it("keeps a sleeping tab's title readable and exposes both states to assistive technology", async () => {
+	const { commands, state } = await render();
+	state.tabs = [...state.tabs, { id: "2", title: "Project notes", url, pinned: true, sleeping: true }];
+	const tab = await page.screen.findByRole("button", { name: "Project notes" });
+	assert.equal(tab.getAttribute("aria-description"), "Pinned, Sleeping");
+	assert.equal(tab.textContent, "Project notes");
+	await page.user.click(tab);
+	assert.deepEqual(commands.at(-1), { action: "switch", tab: "2" });
+});
+
 it("moves focus across browser tabs without switching until Enter", async () => {
 	const { commands, state } = await render();
 	state.tabs = [...state.tabs, { id: "2", title: "Other", url: "https://example.com" }];

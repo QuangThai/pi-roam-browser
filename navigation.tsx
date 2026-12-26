@@ -70,6 +70,8 @@ function PageTab({
 	const container = usePopupContainer();
 	const tab = state.tabs[index];
 	const url = tab.failed ?? tab.url;
+	const label = tab.title || shortUrl(url) || "New tab";
+	const status = [tab.pinned && "Pinned", tab.sleeping && "Sleeping"].filter(Boolean).join(", ");
 	const close = () => act({ action: "close", tab: tab.id });
 	function closeGroup(right: boolean) {
 		const targets = state.tabs.filter((other, i) => !other.pinned && other.id !== tab.id && (!right || i > index));
@@ -112,7 +114,8 @@ function PageTab({
 			>
 				<button
 					type="button"
-					title={tab.sleeping ? `Sleeping: ${url}` : tab.pinned ? `Pinned: ${url}` : url}
+					title={status ? `${status}: ${url}` : url}
+					aria-description={status || undefined}
 					aria-current={tab.id === state.active}
 					onKeyDown={(e) => {
 						if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -142,15 +145,23 @@ function PageTab({
 					}}
 					onClick={() => act({ action: "switch", tab: tab.id })}
 				>
-					{tab.icon ? (
+					{tab.sleeping ? (
+						<svg
+							viewBox="0 0 16 16"
+							aria-hidden="true"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.4"
+							strokeLinejoin="round"
+						>
+							<path d="M14 9.5A6.3 6.3 0 0 1 6.5 2 6.2 6.2 0 1 0 14 9.5Z" />
+						</svg>
+					) : tab.icon ? (
 						<img src={tab.icon} draggable={false} width="14" height="14" alt="" />
 					) : (
 						<PublicIcon aria-hidden />
 					)}
-					<span>
-						{tab.sleeping && "Sleeping ? "}
-						{tab.title || shortUrl(url) || "New tab"}
-					</span>
+					<span>{label}</span>
 				</button>
 				<IconAction label={`Close ${tab.title || "tab"}`} onClick={close}>
 					<CloseSmallIcon />

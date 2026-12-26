@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Keep tab titles visible beside a sleep indicator. Arrange developer tools in rows that fit the pane, distinguish the active tool with theme colors and give CSS color values more space in narrow panes.
+
 - Restore Chromium pages on demand for background tabs after restart. Reuse unchanged tab lists across frame updates, including tab icons, and resend the list when metadata changes.
 
 - Give Pi a browser task from the Agent panel, review recent tool outcomes and restrict browser tools to read-only across a project. Read can now wait for a selector or return temporary element references for click and fill.

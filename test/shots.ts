@@ -66,7 +66,8 @@ try {
 	await page.getByText("Clicked explore", { exact: true }).waitFor();
 	if (values.matrix) await matrix(page);
 	else await shots(page);
-	if (server.errors.length || server.pageErrors.length) console.error(server.errors, server.pageErrors);
+	if (server.errors.length || server.pageErrors.length)
+		throw new AggregateError([...server.errors, ...server.pageErrors], "Pi Roam reported errors during screenshots");
 } finally {
 	await browser.close();
 	await server.close(context);
@@ -278,9 +279,11 @@ async function matrix(page: Page) {
 				const metrics = await pane.evaluate((el) => [
 					el.clientWidth,
 					el.scrollWidth,
-					...Array.from(el.querySelectorAll<HTMLElement>("[data-browser-status],section,form")).map(
-						(node) => node.scrollWidth - node.clientWidth,
-					),
+					...Array.from(
+						el.querySelectorAll<HTMLElement>(
+							'[data-browser-status],section,form,[data-browser-tools],[data-browser-tools] button[aria-pressed],input[aria-label="Background"]',
+						),
+					).map((node) => node.scrollWidth - node.clientWidth),
 				]);
 				if (metrics[0] !== width || metrics[1] > width || metrics.slice(2).some((v) => v > 1))
 					throw new Error(JSON.stringify({ name, colorScheme, width, metrics }));
@@ -290,6 +293,8 @@ async function matrix(page: Page) {
 	}
 	await pane.getByRole("button", { name: "Developer tools", exact: true }).click();
 	await sweep("console");
+	await pane.getByRole("button", { name: "Agent", exact: true }).click();
+	await sweep("agent");
 	await pane.getByRole("button", { name: "Elements" }).click();
 	await page.waitForTimeout(500);
 	await pane.getByRole("application").click({ position: { x: 90, y: 230 } });
