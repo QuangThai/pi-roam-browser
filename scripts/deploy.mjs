@@ -42,5 +42,12 @@ for (const name of PACKAGES)
 	cpSync(join(root, "node_modules", name), join(folder, "node_modules", name), { recursive: true });
 console.log(`Copied to ${folder}`);
 
-if (/^running/m.test(pi(["status"]).stdout ?? "")) process.exit(pi(["apply"], "inherit").status ?? 1);
+if (/^running/m.test(pi(["status"]).stdout ?? "")) {
+	const result = pi(["apply"]);
+	process.stdout.write(result.stdout ?? "");
+	process.stderr.write(result.stderr ?? "");
+	// Pi can report a failed facet and still exit successfully with "applied".
+	if (/\bfailed:\s*quangthai\.browser\b/i.test(`${result.stdout}\n${result.stderr}`)) process.exit(1);
+	process.exit(result.status ?? 1);
+}
 console.log("Pi isn't running: it loads the plugin when it starts.");

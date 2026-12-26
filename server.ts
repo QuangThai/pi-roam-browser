@@ -5,14 +5,18 @@ import { callerOfPrincipal, givesTo, ServerRuntime, Things } from "@earendil-wor
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { chromium } from "playwright";
 import { browserScope } from "./access.ts";
-import { BROWSER_SWITCHES, Browser, BrowserToolsKind } from "./contract.ts";
+import { BROWSER_SWITCHES, Browser, BrowserToolsKind, migrateBrowserSwitches } from "./contract.ts";
 import { devServers } from "./dev-servers.ts";
 import { BrowserEngine } from "./engine.ts";
 import { Installer } from "./installer.ts";
 import { messages } from "./messages.ts";
 import { browserPlugin } from "./plugin.ts";
 
-const switches = browserPlugin.thingValue(BrowserToolsKind, "switches", switchesValue(BROWSER_SWITCHES));
+const switches = browserPlugin.thingValue(BrowserToolsKind, "switches", {
+	...switchesValue(BROWSER_SWITCHES),
+	version: 2,
+	migrate: migrateBrowserSwitches,
+});
 const present = allow({});
 const absent = deny("Browser: access denied", messages.message("denied"));
 
