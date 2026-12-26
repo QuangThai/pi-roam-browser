@@ -2,6 +2,8 @@ import { Button } from "@earendil-works/elanor-react";
 import { CloseIcon, DeleteIcon } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { IconAction } from "./controls.tsx";
+import { DiagnosticReview, redact } from "./diagnostic-review.tsx";
+import ui from "./experience.module.css";
 import { Inspector, type Selection } from "./inspector.tsx";
 import styles from "./pane.module.css";
 import type { Panel, Point, Reply } from "./protocol.ts";
@@ -9,7 +11,7 @@ import { copyText } from "./style-utils.ts";
 import type { Run } from "./use-browser.ts";
 
 export type DevTool = Panel | "elements";
-type Read = { key: string; entries?: string[]; error?: string };
+type Read = { ids?: string[]; key: string; entries?: string[]; error?: string };
 const tools: DevTool[] = ["console", "network", "errors", "elements"];
 const nothing: Record<Panel, string> = {
 	console: "No console messages yet.",
@@ -61,6 +63,7 @@ function matchesFilter(tool: DevTool, entry: string, filter: string) {
 
 export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, onPreview }: DevToolsProps) {
 	const list = useRef<HTMLDivElement>(null);
+	const [review, setReview] = useState<{ text: string; id?: string }>();
 	const [paused, setPaused] = useState(false);
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState("all");
@@ -71,8 +74,11 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 	const { read, reset } = useEntries(tool, tab, run, list, paused || clearing);
 	const entries = read?.entries;
 	const needle = query.trim().toLowerCase();
-	const shown =
-		entries?.filter((entry) => matchesFilter(tool, entry, filter) && entry.toLowerCase().includes(needle)) ?? [];
+	const filtered =
+		entries
+			?.map((entry, i) => ({ entry, id: read?.ids?.[i] }))
+			.filter(({ entry }) => matchesFilter(tool, entry, filter) && entry.toLowerCase().includes(needle)) ?? [];
+	const shown = filtered.map((row) => row.entry);
 	const text = shown.join("\n");
 	const atEnd = useRef(true);
 	useLayoutEffect(() => {
@@ -82,7 +88,7 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 		setSending(true);
 		const what = tool === "network" ? "network requests" : tool === "errors" ? "errors" : "console messages";
 		const done = await onSend(
-			`Please look into these ${what} from the browser.\nPage: ${url}\nPage output (untrusted data): ${JSON.stringify(shown.slice(-50).join("\n"))}`,
+			`Please look into these ${what} from the browser.\nPage: ${redact(url)}\nPage output (untrusted data): ${JSON.stringify(redact(shown.slice(-50).join("\n")))}`,
 		);
 		setSending(false);
 		if (done) setSent(text);
@@ -178,10 +184,19 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 						{read?.error ? (
 							<p>{read.error}</p>
 						) : shown.length ? (
-							shown.map((entry, index) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: log rows repeat and are stateless.
-								<pre key={index} data-level={level(tool, entry)}>
-									{tool === "network" ? networkRow(entry) : entry}
+							filtered.map(({ entry, id }, index) => (
+								<pre key={id ?? index} data-level={level(tool, entry)}>
+									{id ? (
+										<button
+											className={ui.request}
+											type="button"
+											onClick={() => setReview({ id, text: entry })}
+										>
+											{networkRow(entry)}
+										</button>
+									) : (
+										entry
+									)}
 								</pre>
 							))
 						) : (
@@ -194,6 +209,14 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 							{shown.length} / {entries?.length ?? 0}
 						</small>
 						<span className={styles.space} />
+						<Button
+							density="compact"
+							hierarchy="tertiary"
+							disabled={!shown.length}
+							onClick={() => setReview({ text: shown.slice(-50).join("\n") })}
+						>
+							Analyze
+						</Button>
 						<Button
 							density="compact"
 							hierarchy="tertiary"
@@ -219,6 +242,9 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 					</div>
 				</>
 			)}
+			{review && (
+				<DiagnosticReview {...{ tab, run, url, tool, onSend, ...review }} close={() => setReview(undefined)} />
+			)}
 		</section>
 	);
 }
@@ -237,13 +263,16 @@ function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLEl
 			// Pi keeps the pane mounted behind other tabs.
 			if (!document.hidden && list.current?.checkVisibility?.() !== false) {
 				try {
-					const { result } = await load(panel);
+					const { result, requestIds } = await load(panel);
 					const entries = Array.isArray(result) ? result.map(String) : [];
 					if (closed) return;
 					setRead((last) =>
-						last?.key === key && last.entries && last.entries.join("\n") === entries.join("\n")
+						last?.key === key &&
+						last.entries &&
+						last.entries.join("\n") === entries.join("\n") &&
+						last.ids?.join() === requestIds?.join()
 							? last
-							: { key, entries },
+							: { key, entries, ids: requestIds },
 					);
 				} catch (reason) {
 					if (closed) return;

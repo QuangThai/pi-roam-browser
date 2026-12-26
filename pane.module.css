@@ -6,6 +6,8 @@
 
 .pane {
 	--line: var(--semantic-color-border-secondary);
+	--meta: var(--semantic-typography-ui-tertiary);
+	--gutter: 0.75rem;
 	--muted: var(--semantic-color-text-secondary);
 	--accent: var(--semantic-color-background-fill-primary-information);
 	--hover: var(--semantic-color-background-fill-ghost-neutral-hover);
@@ -56,9 +58,11 @@
 .quiet:focus-visible,
 .choice:focus-visible,
 .address input:focus-visible,
-:is(.compose, .files, .custom) :is(input, textarea, select):focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-	outline-offset: 0;
+:is(.compose, .files, .custom, .filters, .captureFoot, .libraryBody) :is(input, textarea, select):focus-visible,
+:is(.libraryRow, .identity) > button:first-child:focus-visible,
+.openBrowser:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
 }
 
 /* Tabs, toolbar and address */
@@ -94,6 +98,7 @@
 	color: var(--muted);
 }
 .tabs > li[data-active]:hover {
+	color: inherit;
 	background: var(--hover);
 }
 .tabs > li[data-active="true"] {
@@ -130,8 +135,10 @@
 	font: inherit;
 	text-overflow: ellipsis;
 }
-.address input::placeholder {
+.address input::placeholder,
+:is(.compose, .captureFoot, .files, .libraryBody, .filters) :is(input, textarea)::placeholder {
 	color: var(--muted);
+	opacity: 1;
 }
 .error {
 	justify-content: space-between;
@@ -238,7 +245,7 @@
 	background: var(--hover);
 }
 .servers button:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline: 2px solid var(--semantic-color-focus-ring);
 }
 .servers span {
 	min-width: 0;
@@ -309,7 +316,7 @@
 	border-radius: 24px 24px 24px 0;
 	box-shadow: 0 2px 6px #0004;
 	background: var(--accent);
-	color: white;
+	color: var(--semantic-color-text-on-primary-fill);
 	font: inherit;
 	font-weight: 600;
 	line-height: 1;
@@ -368,7 +375,7 @@
 }
 .entries pre {
 	margin: 0;
-	padding: 3px 12px;
+	padding: 4px var(--gutter);
 	font: var(--semantic-typography-code-secondary);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
@@ -512,6 +519,7 @@
 }
 .choice {
 	display: flex;
+	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
 	padding: 6px 8px;
@@ -527,16 +535,21 @@
 	color: var(--semantic-color-text-on-secondary-fill-information);
 }
 .choice small {
-	font-size: inherit;
+	font: var(--semantic-typography-ui-tertiary);
 	font-variant-numeric: tabular-nums;
-	opacity: 0.75;
+	color: var(--semantic-color-text-secondary);
+}
+.choice[aria-pressed="true"] small,
+.suggestions button[aria-selected="true"] span + span {
+	color: inherit;
 }
 /* At the end of a menu item, whose own end slot only holds an icon. In a popup, so without the pane's variables. */
 .keys {
 	float: right;
 	margin-inline-start: 16px;
 	color: var(--semantic-color-text-secondary);
-	font-size: inherit;
+	font: var(--semantic-typography-ui-tertiary);
+	line-height: inherit;
 }
 .custom,
 .zoom {
@@ -581,12 +594,14 @@
 	border: 1px solid var(--line);
 	border-radius: var(--radius);
 	background: var(--semantic-color-background-canvas);
-	box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+	box-shadow: var(--semantic-shadow-popup, 0 6px 18px rgb(0 0 0 / 12%));
 }
 .suggestions small {
 	display: block;
 	color: var(--muted);
-	padding: 6px 8px 3px;
+	font: var(--meta);
+	font-weight: 500;
+	padding: 8px 8px 4px;
 }
 .suggestions button {
 	display: flex;
@@ -615,6 +630,7 @@
 	white-space: nowrap;
 }
 .suggestions span + span {
+	font: var(--meta);
 	margin-left: auto;
 	color: var(--muted);
 	max-width: 40%;
@@ -622,11 +638,11 @@
 .tabs > li[data-active] > button:first-child {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 0.5rem;
 }
 .tabs > li[data-active] > button:first-child :is(img, svg) {
-	width: 14px;
-	height: 14px;
+	width: var(--semantic-dimension-size-icon, 1rem);
+	height: var(--semantic-dimension-size-icon, 1rem);
 	flex: none;
 }
 
@@ -664,10 +680,10 @@
 	left: 14px;
 	padding: 2px 7px;
 	background: var(--accent);
-	color: var(--semantic-color-text-on-primary-fill-information, white);
+	color: var(--semantic-color-text-on-primary-fill);
 	border-radius: 3px 8px 8px;
-	font-size: 11px;
-	line-height: 15px;
+	font: var(--meta);
+	font-weight: 600;
 	box-shadow: 0 1px 4px rgb(0 0 0 / 24%);
 }
 .agentPointer b[data-left="true"] {
@@ -717,7 +733,7 @@
 	background: var(--semantic-color-background-canvas);
 	color: inherit;
 	font: inherit;
-	box-shadow: 0 10px 36px rgb(0 0 0 / 18%);
+	box-shadow: var(--semantic-shadow-popup, 0 10px 36px rgb(0 0 0 / 18%));
 }
 .capture[open] {
 	display: flex;
@@ -767,7 +783,7 @@
 .captureFoot {
 	display: grid;
 	gap: 8px;
-	padding: 10px;
+	padding: var(--gutter);
 }
 .captureFoot textarea {
 	background: var(--semantic-color-background-fill-secondary);
@@ -780,9 +796,12 @@
 	font: inherit;
 }
 .captureFoot output {
+	font: var(--meta);
+	font-variant-numeric: tabular-nums;
 	color: var(--muted);
 }
 .captureFoot [role="alert"] {
+	color: var(--semantic-color-text-negative);
 	overflow-wrap: anywhere;
 }
 .captureActions {
@@ -800,7 +819,7 @@
 	color: var(--semantic-color-text-information);
 	font: var(--semantic-typography-ui-secondary);
 	cursor: pointer;
-	box-shadow: 0 2px 9px rgb(0 0 0 / 15%);
+	box-shadow: var(--semantic-shadow-popup, 0 2px 9px rgb(0 0 0 / 15%));
 }
 .openBrowser:hover {
 	text-decoration: underline;
@@ -862,15 +881,21 @@
 .devActions output {
 	color: var(--muted);
 }
+.devActions small,
+.devActions output {
+	font: var(--meta);
+	font-variant-numeric: tabular-nums;
+}
 .devActions output {
 	flex-basis: 100%;
 	overflow-wrap: anywhere;
 }
 .identity {
 	justify-content: space-between;
-	padding-inline: 12px;
+	padding-inline: var(--gutter);
 }
 .identity button:first-child {
+	min-width: 0;
 	font: var(--semantic-typography-code-secondary);
 	color: var(--semantic-color-text-information);
 	cursor: pointer;
@@ -885,14 +910,18 @@
 .identity button:first-child:hover {
 	text-decoration: underline;
 }
+.identity > :last-child {
+	flex: none;
+}
 .identity > span:not(.space) {
 	flex: none;
+	font: var(--meta);
 	font-variant-numeric: tabular-nums;
 }
 .properties {
-	max-height: 178px;
+	max-height: 11.25rem;
 	margin: 0;
-	padding: 6px 12px;
+	padding: 6px var(--gutter);
 	overflow: auto;
 	overscroll-behavior: contain;
 	min-height: 54px;
@@ -925,10 +954,10 @@
 @container (max-width: 365px) {
 	.panel .panelHead > button[aria-pressed] {
 		padding-inline: 4px;
-		font-size: 13px;
+		font-size: 0.8125rem;
 	}
 	.status {
-		font-size: 12px;
+		font: var(--meta);
 		gap: 1px;
 	}
 	.status .quiet {
@@ -989,7 +1018,7 @@
 	font: inherit;
 	border: 1px solid var(--line);
 	border-radius: var(--radius);
-	box-shadow: 0 10px 36px rgb(0 0 0 / 18%);
+	box-shadow: var(--semantic-shadow-popup, 0 10px 36px rgb(0 0 0 / 18%));
 }
 .library[open] {
 	display: flex;
@@ -1003,7 +1032,7 @@
 	flex-wrap: wrap;
 }
 .libraryBody {
-	padding: 14px;
+	padding: 1rem;
 	overflow: auto;
 	overscroll-behavior: contain;
 }
@@ -1059,7 +1088,7 @@
 	color: var(--semantic-color-text-information);
 }
 .libraryRow {
-	margin-top: 5px;
+	margin-top: 4px;
 	border-radius: var(--radius);
 	padding-right: 5px;
 }
@@ -1092,11 +1121,14 @@
 }
 .libraryRow small {
 	margin-top: 2px;
-	font-size: 12px;
+	font: var(--meta);
 }
 .preferences {
 	display: grid;
-	gap: 14px;
+	gap: 1rem;
+}
+.preferences label {
+	font: var(--semantic-typography-ui-label);
 }
 .preferences select {
 	margin-left: auto;
@@ -1111,15 +1143,16 @@
 .cssGrid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 5px 12px;
-	padding: 6px 10px;
-	max-height: 224px;
+	gap: 8px var(--gutter);
+	padding: 6px var(--gutter);
+	max-height: 14rem;
 	min-height: 70px;
 	overflow: auto;
 	overscroll-behavior: contain;
 }
 .cssGrid span {
-	font-size: 12px;
+	display: block;
+	font: var(--meta);
 	color: var(--muted);
 }
 .cssGrid > div[data-changed="true"] span {
@@ -1136,7 +1169,8 @@
 	border: 1px solid transparent;
 }
 .cssGrid > div > div:focus-within {
-	border-color: var(--accent);
+	border-color: var(--semantic-color-focus-ring);
+	box-shadow: 0 0 0 2px var(--semantic-color-focus-halo);
 }
 .cssGrid input {
 	min-width: 0;
@@ -1152,6 +1186,6 @@
 	outline: none;
 }
 .cssGrid input[type="color"] {
-	width: 22px;
+	width: 24px;
 	cursor: pointer;
 }

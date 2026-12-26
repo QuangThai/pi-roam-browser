@@ -120,10 +120,26 @@ async function shots(page: Page) {
 	await button("Take over").waitFor();
 	await button("Developer tools").click();
 	await shoot("console");
+	await button("Analyze").click();
+	await page.getByRole("textbox", { name: "Diagnostics to share" }).waitFor();
+	await shoot("analysis");
+	await button("Close diagnostics").click();
 	await button("Network").click();
 	await shoot("network");
+	await page.locator("pre button").first().click();
+	await page.getByText("Request headers").waitFor();
+	await shoot("request");
+	await button("Close diagnostics").click();
 	await button("Developer tools").click();
 	await page.waitForTimeout(500);
+	async function screenshot() {
+		await button("More browser actions").click();
+		await page.getByRole("menuitem", { name: "Take screenshot" }).click();
+		await page.getByRole("img", { name: "Screenshot preview" }).waitFor();
+	}
+	await screenshot();
+	await button("Keep as before").click();
+	await button("Close screenshot").click();
 	await screen.click({ button: "right", position: { x: 90, y: 230 } });
 	await page.getByRole("menuitem", { name: "Inspect", exact: true }).click();
 	await button("Copy CSS").waitFor();
@@ -135,6 +151,10 @@ async function shots(page: Page) {
 	await page.getByText(/3 changed/).waitFor();
 	await page.getByText(/^\d+ . 48$/).waitFor();
 	await shoot("css");
+	await screenshot();
+	await button("Compare").click();
+	await shoot("changes");
+	await button("Close screenshot").click();
 	const pane = page.locator("[data-browser-pane]");
 	await pane.evaluate((el) => {
 		el.style.maxWidth = "320px";
@@ -183,7 +203,15 @@ async function shots(page: Page) {
 	await page.getByRole("menuitem", { name: "Take screenshot" }).click();
 	await page.getByRole("img", { name: "Screenshot preview" }).waitFor();
 	await shoot("capture");
+	await button("Compare").click();
+	await shoot("compare");
 	await button("Close screenshot").click();
+	await button("More browser actions").click();
+	await page.getByRole("menuitem", { name: "Responsive preview" }).click();
+	await button("Run preview").click();
+	await button("Refresh previews").waitFor();
+	await shoot("responsive");
+	await button("Close preview").click();
 	await button("More browser actions").click();
 	await page.getByRole("menuitem", { name: "Full screen" }).click();
 	await page.waitForTimeout(400);

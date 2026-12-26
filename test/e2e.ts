@@ -205,6 +205,7 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		const dialog = page.getByRole("dialog", { name: "Screenshot" });
 		const preview = dialog.getByRole("img", { name: "Screenshot preview" });
 		await preview.waitFor();
+		await dialog.getByRole("button", { name: "Keep as before" }).click();
 		// Keep the OS clipboard untouched while checking the PNG passed to the Clipboard API.
 		await page.evaluate(() =>
 			Object.defineProperty(navigator, "clipboard", {
@@ -301,6 +302,37 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await page.getByRole("textbox", { name: "Message about this element" }).waitFor();
 		await page.getByRole("button", { name: "Cancel", exact: true }).click();
 		const more = page.getByRole("button", { name: "More browser actions" });
+		await more.click();
+		await page.getByRole("menuitem", { name: "Take screenshot" }).click();
+		await dialog.getByRole("button", { name: "Compare" }).click();
+		await dialog.getByRole("img", { name: "Before changes" }).waitFor();
+		const comparisonDownload = page.waitForEvent("download");
+		await dialog.getByRole("button", { name: "Save PNG" }).click();
+		assert.equal((await comparisonDownload).suggestedFilename(), "comparison.png");
+		await dialog.getByRole("button", { name: "Send comparison" }).click();
+		await transcript.getByText("Comparison received", { exact: true }).waitFor();
+		await more.click();
+		await page.getByRole("menuitem", { name: "Responsive preview" }).click();
+		const multi = page.getByRole("dialog", { name: "Responsive preview" });
+		await multi.getByRole("button", { name: "Run preview" }).click();
+		await multi.getByRole("button", { name: "Refresh previews" }).waitFor();
+		assert.equal(await multi.getByRole("img").count(), 3);
+		await multi.getByRole("button", { name: "Analyze with Pi" }).click();
+		await transcript.getByText("Responsive check received", { exact: true }).waitFor();
+		await page.getByRole("button", { name: "Developer tools", exact: true }).click();
+		await page.getByRole("button", { name: "Network", exact: true }).click();
+		await page.locator("pre button").first().click();
+		const details = page.getByRole("dialog", { name: "Diagnostics" });
+		await details.getByText("Response headers").waitFor();
+		await details.getByRole("button", { name: "Review for Pi" }).click();
+		await details.getByRole("textbox").fill("Only share this diagnostic");
+		await details.getByRole("button", { name: "Send for analysis" }).click();
+		await transcript.getByText("Analysis received", { exact: true }).waitFor();
+		await transcript
+			.getByText(/Only share this diagnostic/)
+			.first()
+			.waitFor();
+		await page.getByRole("button", { name: "Developer tools", exact: true }).click();
 		await more.click();
 		await page.getByRole("menuitem", { name: "Pin tab", exact: true }).click();
 		await page.locator("li[data-pinned=true][data-active=true]:first-child").waitFor();

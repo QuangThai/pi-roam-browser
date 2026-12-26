@@ -1,4 +1,4 @@
-import { bool, int, lit, num, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { arr, bool, int, lit, num, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
 
 export type Scope = { project: string; conversation: string; folder: string; agent: boolean };
 export type Point = { x: number; y: number };
@@ -80,6 +80,8 @@ const patch = obj({
 });
 export type StylePatch = Static<typeof patch>;
 export const Command = union([
+	obj({ action: lit("networkDetail"), ...tab, id: str({ min: 1, max: 64 }) }),
+	obj({ action: lit("responsive"), ...tab, sizes: arr(Device) }),
 	obj({ action: lit("previewCSS"), ...tab, selection: tab.tab, patch }),
 	obj({ action: lit("resetCSS"), ...tab, selection: tab.tab }),
 	obj({ action: lit("library") }),
@@ -165,7 +167,17 @@ export type Inspection = {
 	region: Region;
 	scroll: Point;
 };
+export type DeviceShot = Device & { jpeg: string; overflow: number };
+export type NetworkDetail = {
+	request: Record<string, string>;
+	response: Record<string, string>;
+	payload: string;
+	body: string;
+};
 export type Reply = {
+	shots?: DeviceShot[];
+	requestIds?: string[];
+	detail?: NetworkDetail;
 	preview?: { region: Region; scroll: Point };
 	library?: Library;
 	inspection?: Inspection;

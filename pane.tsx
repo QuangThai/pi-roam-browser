@@ -20,6 +20,7 @@ import { LibraryDialog, type Section } from "./library-dialog.tsx";
 import { Tabs, Toolbar } from "./navigation.tsx";
 import styles from "./pane.module.css";
 import type { Annotation, BrowserState, Command, Inspection, Point, Reply } from "./protocol.ts";
+import { Responsive } from "./responsive.tsx";
 import { bounds, Screen } from "./screen.tsx";
 import { Empty, Start } from "./start.tsx";
 import { useTerminalLinks } from "./terminal-links.tsx";
@@ -50,6 +51,11 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		connectionError,
 	} = useBrowser(run);
 	useTerminalLinks(pane, conversation, !!state, act);
+	const [responsive, setResponsive] = useState<string>();
+	const [before, setBefore] = useState<{ tab: string; file: File }>();
+	useEffect(() => {
+		if (before && state && !state.tabs.some((t) => t.id === before.tab)) setBefore(undefined);
+	}, [before, state]);
 	const [capture, setCapture] = useState<string>();
 	const [tool, setTool] = useState<Tool>();
 	const [element, setElement] = useState<{ tab: string; url: string; at: Point; text: string; info?: Inspection }>();
@@ -75,8 +81,9 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const dev = tool === undefined || tool === "annotate" || tool === "files" ? undefined : tool;
 	const active = state?.active ?? "";
 	useEffect(() => {
+		if (responsive && responsive !== active) setResponsive(undefined);
 		if (capture && capture !== active) setCapture(undefined);
-	}, [capture, active]);
+	}, [capture, active, responsive]);
 	const tab = state?.tabs.find((t) => t.id === active);
 	const selected =
 		tool === "elements" && tab && element?.tab === tab.id && element.url === tab.url ? element : undefined;
@@ -237,6 +244,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 							<Tabs state={state} act={manage} onNewTab={newTab} />
 							<Toolbar
 								onLibrary={setSection}
+								onResponsive={state.active && state.frame ? () => setResponsive(state.active) : undefined}
 								onCapture={state.active && state.frame ? () => setCapture(state.active) : undefined}
 								run={run}
 								reopen={reopen}
@@ -377,8 +385,19 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									apply={(size) => act({ action: "resize", ...size })}
 								/>
 							)}
+							{responsive && responsive === active && (
+								<Responsive
+									tab={active}
+									devices={state.devices ?? []}
+									run={run}
+									close={() => setResponsive(undefined)}
+									send={(file, text) => send([], text, file)}
+								/>
+							)}
 							{capture && capture === active && (
 								<Capture
+									before={before?.tab === active ? before.file : undefined}
+									keep={(file) => setBefore(file ? { tab: active, file } : undefined)}
 									key={active}
 									tab={active}
 									run={run}

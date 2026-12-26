@@ -16,6 +16,10 @@ Filtering logs limits the entries sent by Send to Pi. Review the matching lines 
 
 Live CSS is an owner-only action bound to one selected DOM node in the active tab. The page can observe temporary inline changes. Do not put secrets in CSS values. Apply via Pi sends the page origin and path, selector, classes, tag, geometry and CSS changes as untrusted data. It omits query strings, fragments, HTML, screenshots and form contents. Paths and selectors can still contain identifiers. A source change is an agent action subject to the conversation's permissions. The preview itself never writes project files.
 
+Request details are available to the owner only. The server keeps references to the most recent requests in memory for on-demand inspection. Clear Network to discard those references. Resume clears private request records. Summaries omit URL credentials, query and fragment. The detail view allows selected headers and previews structured JSON and URL-encoded form fields. JSON responses require a known length up to 64 KiB and no content encoding. The text preview is limited to 8,192 characters. Masking common credential fields is best effort. Identifiers, paths, free text and unfamiliar field names may still expose sensitive data. Read and edit the draft before sending.
+
+A comparison baseline stays in the mounted pane until removed, replaced or its tab closes. Check both screenshots before copying or sharing. Responsive previews capture the top of the current page at each size. Resize and scroll handlers on the page may run. Inspect all sizes before sending them to Pi, including sizes hidden when one image is enlarged.
+
 ## Report privately
 
 [Report a vulnerability on GitHub](https://github.com/rolandkakonyi/pi-roam-browser/security/advisories/new) rather than opening a public issue. Include the Pi Roam and plugin versions, OS, expected boundary, what happened, and a minimal example using a local fixture or test account.

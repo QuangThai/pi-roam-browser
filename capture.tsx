@@ -2,13 +2,22 @@
 import { CloseIcon, RefreshIcon } from "@earendil-works/pi-roam/v1/web";
 import { type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { IconAction } from "./controls.tsx";
+import ui from "./experience.module.css";
 import styles from "./pane.module.css";
 import type { Point, Region, Viewport } from "./protocol.ts";
+import { contactSheet } from "./responsive.tsx";
 import { bounds } from "./screen.tsx";
 import type { Run } from "./use-browser.ts";
 
 type Mode = "Viewport" | "Full page" | "Region";
-type Props = { run: Run; tab: string; send: (file: File, text: string) => Promise<void>; close: () => void };
+type Props = {
+	before?: File;
+	keep: (file?: File) => void;
+	run: Run;
+	tab: string;
+	send: (file: File, text: string) => Promise<void>;
+	close: () => void;
+};
 
 function locationInImage(event: PointerEvent<HTMLImageElement>) {
 	const img = event.currentTarget;
@@ -38,7 +47,18 @@ function crop(image: HTMLImageElement, region: Region) {
 	);
 }
 
-export function Capture({ tab, run, send, close }: Props) {
+export function Capture({ tab, run, send, close, before, keep }: Props) {
+	const [baseline, setBaseline] = useState("");
+	const [compare, toggle] = useState(false);
+	useEffect(() => {
+		if (!before) {
+			setBaseline("");
+			return;
+		}
+		const src = URL.createObjectURL(before);
+		setBaseline(src);
+		return () => URL.revokeObjectURL(src);
+	}, [before]);
 	const dialog = useRef<HTMLDialogElement>(null);
 
 	const [file, setFile] = useState<File>();
@@ -62,6 +82,7 @@ export function Capture({ tab, run, send, close }: Props) {
 	useEffect(() => {
 		let live = true;
 		start.current = null;
+		toggle(false);
 		setFile(undefined);
 		setSize(undefined);
 		setRegion(undefined);
@@ -127,6 +148,12 @@ export function Capture({ tab, run, send, close }: Props) {
 			setSelecting(false);
 		});
 	}
+	function comparison() {
+		return contactSheet([
+			{ src: baseline, label: "Before" },
+			{ src: source, label: "After" },
+		]);
+	}
 	const ready = file && size && source && !selecting && !busy;
 	return (
 		<dialog
@@ -158,9 +185,16 @@ export function Capture({ tab, run, send, close }: Props) {
 					<CloseIcon />
 				</IconAction>
 			</div>
-			<div className={styles.preview} data-full={mode === "Full page"}>
+			<div className={styles.preview} data-full={mode === "Full page" && !compare} data-comparing={compare}>
+				{compare && (
+					<figure className={ui.before}>
+						<figcaption>Before</figcaption>
+						<img src={baseline} alt="Before changes" />
+					</figure>
+				)}
 				{source ? (
 					<div className={styles.paper}>
+						{compare && <div className={ui.after}>After</div>}
 						<img
 							src={source}
 							alt="Screenshot preview"
@@ -187,6 +221,43 @@ export function Capture({ tab, run, send, close }: Props) {
 					!error && <span>Capturing…</span>
 				)}
 			</div>
+			<div className={ui.compare}>
+				<Button
+					density="compact"
+					hierarchy="tertiary"
+					disabled={!ready}
+					onClick={() => {
+						keep(file);
+						toggle(false);
+						setNote("Before saved for this tab");
+					}}
+				>
+					{before ? "Replace before" : "Keep as before"}
+				</Button>
+				{before && (
+					<>
+						<Button
+							density="compact"
+							hierarchy="secondary"
+							disabled={!ready || !baseline}
+							onClick={() => toggle(!compare)}
+						>
+							{compare ? "Single view" : "Compare"}
+						</Button>
+						<Button
+							density="compact"
+							hierarchy="tertiary"
+							disabled={busy}
+							onClick={() => {
+								toggle(false);
+								keep();
+							}}
+						>
+							Discard before
+						</Button>
+					</>
+				)}
+			</div>
 			<div className={styles.captureFoot}>
 				{error && <div role="alert">{error}</div>}
 				<output>
@@ -211,7 +282,9 @@ export function Capture({ tab, run, send, close }: Props) {
 							void perform(async () => {
 								if (!navigator.clipboard?.write || !window.ClipboardItem)
 									throw new Error("Clipboard unavailable. Save the PNG instead.");
-								await navigator.clipboard.write([new ClipboardItem({ "image/png": file! })]);
+								await navigator.clipboard.write([
+									new ClipboardItem({ "image/png": compare ? comparison() : file! }),
+								]);
 								setNote("Copied to clipboard");
 							})
 						}
@@ -222,12 +295,16 @@ export function Capture({ tab, run, send, close }: Props) {
 						density="compact"
 						hierarchy="secondary"
 						disabled={!ready}
-						onClick={() => {
-							const link = document.createElement("a");
-							link.href = source;
-							link.download = "browser.png";
-							link.click();
-						}}
+						onClick={() =>
+							void perform(async () => {
+								const link = document.createElement("a");
+								const href = compare ? URL.createObjectURL(await comparison()) : source;
+								link.href = href;
+								link.download = compare ? "comparison.png" : "browser.png";
+								link.click();
+								if (compare) setTimeout(() => URL.revokeObjectURL(href), 30000);
+							})
+						}
 					>
 						Save PNG
 					</Button>
@@ -238,12 +315,18 @@ export function Capture({ tab, run, send, close }: Props) {
 						disabled={!ready}
 						onClick={() =>
 							void perform(async () => {
-								await send(file!, message);
+								if (compare)
+									await send(
+										await comparison(),
+										message.trim() ||
+											"Compare these before and after screenshots. Identify visual changes and likely regressions.",
+									);
+								else await send(file!, message);
 								close();
 							})
 						}
 					>
-						Send to Chat
+						{compare ? "Send comparison" : "Send to Chat"}
 					</Button>
 				</div>
 			</div>

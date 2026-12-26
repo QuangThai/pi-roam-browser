@@ -27,6 +27,12 @@ async function fixture(t: TestContext, idle?: number) {
 	const engine = start();
 	const server = createServer((req, res) => {
 		requests.push(req.url);
+		if (req.url?.startsWith("/api?")) {
+			res.setHeader("content-type", "application/json");
+			res.setHeader("set-cookie", "private=hidden-cookie");
+			res.end(JSON.stringify({ result: "received", user: { password: "hidden-pass", apiKey: "hidden-key" } }));
+			return;
+		}
 		if (req.url === "/icon") {
 			res.writeHead(200, { "content-type": "text/html" });
 			res.end(
@@ -530,4 +536,52 @@ test("CSS previews stay on the selected DOM node, restore inline priorities and 
 	await check('document.querySelector("#button").outerHTML=document.querySelector("#button").outerHTML');
 	await assert.rejects(human({ ...command, selection: second }), /changed/);
 	assert.equal(await check(inline), original);
+});
+
+test("request details mask secrets, require the owner and expire on resume", async (t) => {
+	const { state, human, run, url } = await fixture(t);
+	await run({ action: "navigate", url });
+	const tab = (await state()).active;
+	await human({
+		action: "evaluate",
+		script: `fetch("/api?token=hidden-query",{method:"POST",headers:{"content-type":"application/json","Authorization":"Bearer hidden-auth"},body:JSON.stringify({name:"sample",token:"hidden-token"})}).then(r=>r.ok)`,
+	});
+	const logs = await human({ action: "diagnostics", panel: "network" });
+	const entries = logs.result as string[];
+	const index = entries.findIndex((line) => line.includes("/api"));
+	assert.ok(index >= 0);
+	assert.doesNotMatch(entries[index], /hidden/);
+	const command = { action: "networkDetail", tab, id: logs.requestIds![index] } as const;
+	await assert.rejects(run(command), /owner/);
+	const detail = (await human(command)).detail!;
+	assert.match(detail.payload, /sample/);
+	assert.match(detail.body, /received/);
+	assert.doesNotMatch(JSON.stringify(detail), /hidden|set-cookie|authorization/i);
+	await human({ action: "resume" });
+	await assert.rejects(human(command), /no longer/);
+});
+
+test("responsive snapshots report overflow and restore viewport and scroll", async (t) => {
+	const { state, human, run, url, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await evaluate("document.body.style.minWidth='600px';scrollTo(0,120)");
+	const original = await until(state, (s) => s.scroll?.y === 120);
+	const command = {
+		action: "responsive" as const,
+		tab: original.active,
+		sizes: [
+			{ name: "Phone", width: 390, height: 844 },
+			{ name: "Desktop", width: 1200, height: 760 },
+		],
+	};
+	await assert.rejects(run(command), /owner/);
+	const shots = (await human(command)).shots!;
+	assert.equal(shots.length, 2);
+	assert.ok(shots[0].overflow > 0);
+	assert.equal(shots[1].overflow, 0);
+	assert.match(shots[0].jpeg, /^\/9j\//);
+	const after = await until(state, (s) => s.scroll?.y === 120 && !!s.frame);
+	assert.deepEqual(after.viewport, original.viewport);
+	assert.equal(after.fitPane, original.fitPane);
+	await assert.rejects(human({ ...command, sizes: [] }), /Choose/);
 });

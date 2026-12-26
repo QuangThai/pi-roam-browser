@@ -166,6 +166,7 @@ type ToolbarProps = {
 	comments: number;
 	onAnnotate: () => void;
 	onLibrary: (section: "Bookmarks" | "Settings") => void;
+	onResponsive?: () => void;
 	onCapture?: () => void;
 	onCommentPage: () => void;
 	onFiles: () => void;
@@ -425,6 +426,7 @@ function Address({
 }
 
 function More({
+	onResponsive,
 	onLibrary,
 	pin,
 	pinned,
@@ -438,7 +440,15 @@ function More({
 	onFullscreen,
 }: Pick<
 	ToolbarProps,
-	"onLibrary" | "reopen" | "onCapture" | "url" | "onCommentPage" | "onFiles" | "onDeveloperTools" | "onFullscreen"
+	| "onResponsive"
+	| "onLibrary"
+	| "reopen"
+	| "onCapture"
+	| "url"
+	| "onCommentPage"
+	| "onFiles"
+	| "onDeveloperTools"
+	| "onFullscreen"
 > & {
 	pin?: () => void;
 	pinned?: boolean;
@@ -490,6 +500,9 @@ function More({
 							</Menu.Item>
 						)}
 						<Menu.Separator />
+						<Menu.Item icon={<PublicIcon />} disabled={!onResponsive} onClick={onResponsive}>
+							Responsive preview
+						</Menu.Item>
 						<Menu.Item icon={<ImageIcon />} disabled={!onCapture} onClick={onCapture}>
 							Take screenshot
 						</Menu.Item>

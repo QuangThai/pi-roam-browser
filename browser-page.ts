@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Page, Request } from "playwright";
+import { networkDetail, safeUrl } from "./network-detail.ts";
 import type { Command, Panel, Point, Region, Reply } from "./protocol.ts";
 
 // Track requests from their start, not just their response: a request made during
@@ -10,6 +12,7 @@ import type { Command, Panel, Point, Region, Reply } from "./protocol.ts";
 export function diagnostics(page: Page, paused: () => boolean) {
 	const panels: Record<Panel, string[]> = { console: [], errors: [], network: [] };
 	const privatePanels: Record<Panel, string[]> = { console: [], errors: [], network: [] };
+	const records: { id: string; request: Request; private: boolean }[] = [];
 	const requests = new WeakMap<Request, boolean>();
 	function record(panel: Panel, value: string) {
 		const entries = (paused() ? privatePanels : panels)[panel];
@@ -17,8 +20,11 @@ export function diagnostics(page: Page, paused: () => boolean) {
 		if (entries.length > 100) entries.shift();
 	}
 	function network(request: Request, status: string) {
-		if (requests.get(request) === paused())
-			record("network", `${request.method()} ${status} ${request.resourceType()} ${request.url()}`);
+		if (requests.get(request) !== paused()) return;
+		records.push({ id: randomUUID(), request, private: paused() });
+		const same = records.filter((r) => r.private === paused());
+		if (same.length > 100) records.splice(records.indexOf(same[0]), 1);
+		record("network", `${request.method()} ${status} ${request.resourceType()} ${safeUrl(request.url())}`);
 	}
 	page.on("request", (request) => {
 		requests.set(request, paused());
@@ -31,14 +37,29 @@ export function diagnostics(page: Page, paused: () => boolean) {
 	});
 	page.on("pageerror", (error) => record("errors", error.stack ?? error.message));
 	return {
+		ids() {
+			return records
+				.filter((r) => !r.private || paused())
+				.slice(-100)
+				.map((r) => r.id);
+		},
+		async detail(id: string) {
+			const item = records.find((r) => r.id === id);
+			if (!item || (item.private && !paused())) throw new Error("Request no longer available.");
+			const detail = await networkDetail(item.request);
+			if (!records.includes(item)) throw new Error("Request no longer available.");
+			return detail;
+		},
 		read(panel: Panel) {
 			return paused() ? panels[panel].concat(privatePanels[panel]).slice(-100) : panels[panel].slice();
 		},
 		clear(panel: Panel) {
+			if (panel === "network") records.length = 0;
 			panels[panel].length = 0;
 			privatePanels[panel].length = 0;
 		},
 		clearPrivate() {
+			for (let i = records.length - 1; i >= 0; i--) if (records[i].private) records.splice(i, 1);
 			for (const entries of Object.values(privatePanels)) entries.length = 0;
 		},
 	};

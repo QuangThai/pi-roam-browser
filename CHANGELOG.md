@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Review filtered logs and request details before asking Pi for analysis. Limit header and body previews and mask common credential fields.
+- Compare screenshots and check multiple viewport snapshots side by side with horizontal overflow measurements.
+- Align browser typography, secondary text contrast, padding, spacing and keyboard focus with Pi Roam theme tokens.
+
 - Preview CSS from Elements, reset individual fields or the selection, and copy changed declarations. Apply via Pi sends the requested style changes and element context to the conversation.
 
 - Pin tabs, save project bookmarks and search or clear conversation history. Existing tab files are read on first use.

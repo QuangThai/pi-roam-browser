@@ -4,6 +4,7 @@ import type { BrowserContext, CDPSession, chromium, Page } from "playwright";
 import { AgentFeedback } from "./agent-feedback.ts";
 import { diagnostics, pageAction } from "./browser-page.ts";
 import type { BrowserState, Command, Point, Reply, Scope, Viewport } from "./protocol.ts";
+import { responsiveShots } from "./responsive-shots.ts";
 import { isWebPage, type SavedTab, SavedTabs } from "./saved-tabs.ts";
 import { StylePreview } from "./style-preview.ts";
 
@@ -39,6 +40,7 @@ class Tab {
 	frame?: string;
 	revision = 0;
 	fitPane = true;
+	measuredSize?: Viewport;
 	scroll?: Point;
 	title: string;
 	private nextTitle = 0;
@@ -123,7 +125,7 @@ class Tab {
 	}
 
 	save(active: boolean): SavedTab {
-		const viewport = this.fitPane ? undefined : (this.page.viewportSize() ?? undefined);
+		const viewport = this.fitPane ? undefined : (this.measuredSize ?? this.page.viewportSize() ?? undefined);
 		return {
 			id: this.id,
 			pinned: this.pinned || undefined,
@@ -241,6 +243,7 @@ async function unlessAborted(work: Promise<void> | undefined, signal?: AbortSign
 // A persistent Chromium profile can only be opened once. Conversations have
 // independent tab groups, but share authentication and the human takeover gate.
 class Project {
+	private measuring?: Promise<unknown>;
 	private groups = new Map<string, Group>();
 	private context?: Promise<BrowserContext>;
 	private blank?: Page;
@@ -405,6 +408,13 @@ class Project {
 	async run(scope: Scope, command: Command): Promise<Reply> {
 		const { agent, conversation } = scope;
 		const { action } = command;
+		if (this.measuring) await this.measuring.catch(() => {});
+		if (action === "networkDetail") {
+			if (agent) throw new Error("This action is reserved for the browser owner");
+			const tab = this.groups.get(conversation)?.active;
+			if (!tab || tab.id !== command.tab) throw new Error("Select the request again.");
+			return { detail: await tab.logs.detail(command.id) };
+		}
 		if (action === "previewCSS" || action === "resetCSS") {
 			if (agent) throw new Error("This action is reserved for the browser owner");
 			const tab = this.groups.get(conversation)?.tabs.find((t) => t.id === command.tab);
@@ -434,6 +444,7 @@ class Project {
 				"moveTab",
 				"pin",
 				"capture",
+				"responsive",
 				"elementHTML",
 				"clearLogs",
 			].includes(action)
@@ -549,7 +560,27 @@ class Project {
 			tab.logs.clear(command.panel);
 			return {};
 		}
-		if (command.action === "diagnostics") return { result: tab.logs.read(command.panel) };
+		if (command.action === "diagnostics")
+			return {
+				result: tab.logs.read(command.panel),
+				requestIds: !signal && command.panel === "network" ? tab.logs.ids() : undefined,
+			};
+		if (command.action === "responsive") {
+			if (tab.id !== command.tab || this.measuring) throw new Error("Select the page again.");
+			const work = (async () => {
+				await tab.load();
+				tab.stop();
+				tab.measuredSize = tab.page.viewportSize() ?? undefined;
+				return responsiveShots(tab.page, command.sizes);
+			})();
+			this.measuring = work;
+			try {
+				return { shots: await work };
+			} finally {
+				tab.measuredSize = undefined;
+				this.measuring = undefined;
+			}
+		}
 		if (command.action === "fit") {
 			tab.fitPane = true;
 			this.changed();

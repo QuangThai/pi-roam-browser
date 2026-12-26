@@ -1,0 +1,190 @@
+.dialog {
+	width: min(580px, 94vw);
+	max-height: 88vh;
+	padding: 0;
+	margin: auto;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	box-shadow: var(--semantic-shadow-popup);
+}
+.dialog[open] {
+	display: flex;
+	flex-direction: column;
+}
+.dialog[data-wide] {
+	width: min(1180px, 94vw);
+}
+.dialog::backdrop {
+	background: rgb(0 0 0 / 30%);
+}
+.dialog header,
+.dialog footer,
+.compare,
+.options {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+.dialog header,
+.dialog footer {
+	padding: 12px 16px;
+}
+.dialog header {
+	justify-content: space-between;
+	border-bottom: 1px solid var(--line);
+}
+.dialog footer {
+	justify-content: flex-end;
+	border-top: 1px solid var(--line);
+}
+.dialog :is(strong, h4) {
+	font: var(--semantic-typography-ui-label);
+	font-weight: 500;
+}
+.dialog h4 {
+	margin: 16px 0 4px;
+}
+.dialog p {
+	margin: 0 0 12px;
+	color: var(--muted);
+}
+.dialog [role="alert"],
+.dialog [data-overflow="true"] {
+	color: var(--semantic-color-text-negative);
+}
+.content {
+	padding: 16px;
+	overflow: auto;
+	overscroll-behavior: contain;
+	overflow-wrap: anywhere;
+}
+.content :is(pre, textarea) {
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-code-secondary);
+	background: var(--semantic-color-background-fill-secondary);
+	padding: 12px;
+	border: 0;
+	border-radius: var(--radius);
+	color: inherit;
+}
+.content textarea {
+	height: 36vh;
+	resize: vertical;
+}
+.request,
+.dialog :where(header) button,
+.options button,
+.devices button {
+	border: none;
+	font: inherit;
+	color: inherit;
+	background: none;
+	cursor: pointer;
+	min-width: 0;
+}
+.dialog :where(header) button {
+	display: flex;
+	padding: 4px;
+}
+.request {
+	display: block;
+	text-align: left;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	width: 100%;
+	padding: 4px 0;
+}
+.request:hover,
+.options button:hover,
+.dialog :where(header) button:hover {
+	background: var(--hover);
+}
+.request:focus-visible,
+.dialog :focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring, var(--accent));
+	outline-offset: -2px;
+}
+.options button {
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 4px 8px;
+	overflow-wrap: anywhere;
+}
+.options button:disabled {
+	cursor: default;
+	color: var(--muted);
+}
+.devices[data-count="2"] {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.devices[data-count="3"] {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.devices[data-count="4"] {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.devices {
+	display: grid;
+	gap: 16px;
+	align-items: start;
+}
+.devices button {
+	margin-top: 16px;
+	text-align: left;
+	padding: 0;
+	overflow-wrap: anywhere;
+}
+.devices small {
+	display: block;
+	color: var(--muted);
+	font: var(--semantic-typography-ui-tertiary);
+	margin: 4px 0 8px;
+}
+.devices img {
+	display: block;
+	width: 100%;
+	border: 1px solid var(--line);
+	box-sizing: border-box;
+}
+.compare {
+	padding: 8px 12px 0;
+}
+dialog [data-comparing="true"][data-full] {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: 12px;
+}
+dialog [data-comparing="true"][data-full] > :is(figure, div) {
+	width: 100%;
+	margin: 0;
+	max-height: none;
+}
+dialog [data-comparing="true"][data-full] img {
+	display: block;
+	max-width: 100%;
+	width: 100%;
+	max-height: none;
+}
+.before figcaption,
+.after {
+	font: var(--semantic-typography-ui-label);
+	margin: 0 0 8px;
+}
+@media (max-width: 600px) {
+	.devices[data-count] {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+	.devices button:only-child {
+		grid-column: 1 / -1;
+	}
+}
