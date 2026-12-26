@@ -4,6 +4,7 @@ import type { BrowserContext, chromium, Page } from "playwright";
 import { pageAction } from "./browser-page.ts";
 import { profilePage } from "./performance-profile.ts";
 import { type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
+import { recorderStep } from "./recorder.ts";
 import { responsiveShots, verifyPage } from "./responsive-shots.ts";
 import { type SavedTab, SavedTabs } from "./saved-tabs.ts";
 import { siteStorage } from "./site-storage.ts";
@@ -305,9 +306,22 @@ class Project {
 			action !== "tabs" &&
 			action !== "networkDetail" &&
 			action !== "resetCSS" &&
-			action !== "storage";
+			action !== "storage" &&
+			action !== "recorder";
 		const version = gesture ? ++this.controlVersion : this.controlVersion;
 		if (this.measuring) await this.measuring.catch(() => {});
+		if (action === "recorder") {
+			const group = this.groups.get(conversation);
+			const tab = group?.active;
+			const access = this.access;
+			if (!tab || !access.signal.aborted) throw new Error("Take over before using the recorder.");
+			const check = () => {
+				if (group?.active !== tab || tab.id !== command.tab || access !== this.access)
+					throw new Error("Tab or control changed.");
+			};
+			check();
+			return recorderStep(tab.page, access, tab.id, command.input, command.replay, check);
+		}
 		if (action === "storage") {
 			const group = this.groups.get(conversation);
 			const tab = group?.active;

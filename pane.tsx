@@ -20,6 +20,7 @@ import { LibraryDialog, type Section } from "./library-dialog.tsx";
 import { Tabs, Toolbar } from "./navigation.tsx";
 import styles from "./pane.module.css";
 import type { Annotation, BrowserState, Command, Inspection, Point, Reply } from "./protocol.ts";
+import { Recorder } from "./recorder-panel.tsx";
 import { Responsive } from "./responsive.tsx";
 import { bounds, Screen } from "./screen.tsx";
 import { Empty, Start } from "./start.tsx";
@@ -41,6 +42,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const {
 		pane,
 		pendingSize,
+		waitForInput,
 		state,
 		installation,
 		installing,
@@ -120,7 +122,9 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		setElement(undefined);
 		if (next === "annotate" || next === "files") act({ action: "takeover" });
 	}
+	const recorder = useRef<((command: Command) => void) | null>(null);
 	function interact(command: Command) {
+		recorder.current?.(command);
 		if (command.action === "annotate" && (draft || sending)) return;
 		act(command, (reply) => {
 			if (!state) return;
@@ -294,7 +298,9 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 										frame={state.frame}
 										viewport={state.viewport}
 										pendingSize={
-											state.fitPane && !annotating && tool !== "elements" ? pendingSize : undefined
+											state.fitPane && !annotating && tool !== "elements" && tool !== "recorder"
+												? pendingSize
+												: undefined
 										}
 										zoom={state.fitPane ? zoom : 1}
 										onScale={setScale}
@@ -358,6 +364,15 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 							{tool === "files" && <Files act={act} onClose={() => open()} />}
 							{dev && tab && (
 								<DevTools
+									recorder={
+										<Recorder
+											tab={tab.id}
+											act={act}
+											run={run}
+											listener={recorder}
+											waitForInput={waitForInput}
+										/>
+									}
 									tool={dev}
 									human={state.control === "human"}
 									tab={tab.id}

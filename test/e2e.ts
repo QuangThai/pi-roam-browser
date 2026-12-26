@@ -454,6 +454,20 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await panel.getByText("No items for this page.").waitFor();
 		await panel.getByRole("button", { name: "Cookies", exact: true }).click();
 		await panel.getByPlaceholder("Name, domain or path").waitFor();
+		await panel.getByRole("button", { name: "Recorder", exact: true }).click();
+		await panel.getByRole("button", { name: "Record", exact: true }).click();
+		await screen.hover();
+		await page.mouse.wheel(0, 60);
+		await panel
+			.getByText(/Scroll 0, 60 px/)
+			.first()
+			.waitFor();
+		await panel.getByRole("button", { name: "Stop", exact: true }).click();
+		await panel.getByRole("button", { name: "Copy JSON" }).click();
+		await page.waitForFunction(() => document.body.dataset.copied?.includes('"kind": "scroll"'));
+		await panel.getByRole("button", { name: "Replay", exact: true }).click();
+		await panel.getByRole("button", { name: "Run steps" }).click();
+		await panel.getByText("Playback complete.").waitFor();
 		await page.getByRole("button", { name: "Network", exact: true }).click();
 		await page.locator("pre button").first().click();
 		const details = page.getByRole("dialog", { name: "Diagnostics" });

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { BrowserState, Command, Reply, Viewport } from "./protocol.ts";
 
 export type Run = (command: Command) => Promise<Reply>;
-export type Act = (command: Command, done?: (reply: Reply) => void) => void;
+export type Act = (command: Command, done?: (reply: Reply) => void, failed?: (reason: unknown) => void) => void;
 
 const loads: Command["action"][] = ["new", "navigate", "back", "forward", "reload"];
 
@@ -97,7 +97,7 @@ export function useBrowser(run: Run) {
 	// Keep the initial down/up and subsequent typing in order across the takeover round trip.
 	const queue = useRef(Promise.resolve());
 	const move = useRef<{ command: Command }>(undefined);
-	const act: Act = (command, done) => {
+	const act: Act = (command, done, failed) => {
 		if (busyUntil.current <= performance.now()) wake.current();
 		busyUntil.current = performance.now() + 1200;
 		// Coalesce consecutive moves behind a slow round trip, never across a click or key.
@@ -113,7 +113,7 @@ export function useBrowser(run: Run) {
 				if (move.current === entry) move.current = undefined;
 				const command = entry.command;
 				if (moving && !human.current) return;
-				if (command.action !== "resume" && !human.current) {
+				if (command.action !== "resume" && command.action !== "recorder" && !human.current) {
 					await run({ action: "takeover" });
 					human.current = true;
 				}
@@ -130,9 +130,10 @@ export function useBrowser(run: Run) {
 					if (load) setLoading(false);
 				}
 			})
-			.catch((reason) => setError(String(reason)));
+			.catch((reason) => (failed ? failed(reason) : setError(String(reason))));
 	};
 	return {
+		waitForInput: () => queue.current,
 		pane,
 		pendingSize,
 		state,

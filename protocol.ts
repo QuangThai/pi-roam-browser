@@ -104,7 +104,18 @@ export type StorageItem = {
 	};
 };
 export type StorageView = { items: StorageItem[]; total: number; value?: string };
+const recorderInput = union([
+	obj({ kind: lit("click"), ...position }),
+	obj({ kind: lit("scroll"), ...position, dx: num(), dy: num() }),
+	obj({
+		kind: lit("key"),
+		key: oneOf("Tab", "Shift+Tab", "Enter", "Escape", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"),
+	}),
+]);
+export type RecorderInput = Static<typeof recorderInput>;
+export type RecordedTarget = { signature: string; tag: string };
 export const Command = union([
+	obj({ action: lit("recorder"), ...tab, input: recorderInput, replay: opt(str({ min: 1, max: 64 })) }),
 	obj({
 		action: lit("storage"),
 		...tab,
@@ -275,6 +286,7 @@ export type PerformanceReport = {
 	};
 };
 export type Reply = {
+	recorded?: RecordedTarget;
 	storage?: StorageView;
 	profile?: PerformanceReport;
 	shots?: DeviceShot[];

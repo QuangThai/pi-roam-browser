@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Record up to 100 actions on a browser tab during takeover. Review, reorder or remove steps, replay with target checks and pause for manual input. Copy a JSON summary without typed text.
+
 - Manage site data in Developer tools during takeover. Search local and session storage, edit ordinary values, inspect cookie attributes and confirm individual deletions.
 
 - Take a performance snapshot or record five seconds of frame counts, frame gaps and long tasks in Developer tools. Copy the numeric profile or review it with Pi.

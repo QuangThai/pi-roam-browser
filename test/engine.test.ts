@@ -494,6 +494,42 @@ test("CSS previews stay on the selected DOM node, restore inline priorities and 
 	assert.equal(await check(inline), original);
 });
 
+test("recorder validates the active tab, page, input and click target before replay", async (t) => {
+	const { run, state, human, url } = await fixture(t);
+	await run({ action: "navigate", url: `${url}?private=secret` });
+	const tab = (await state()).active;
+	const click = { action: "recorder", tab, input: { kind: "click", x: 20, y: 20 } } as const;
+	await assert.rejects(run(click), /owner/);
+	await assert.rejects(human(click), /Take over/);
+	await human({ action: "takeover" });
+	const reply = await human(click);
+	assert.equal(reply.recorded?.tag, "button");
+	assert.doesNotMatch(JSON.stringify(reply), /secret|Start|private|http/);
+	const replay = { ...click, replay: reply.recorded!.signature };
+	await assert.rejects(run(replay), /owner/);
+	await assert.rejects(human({ ...replay, tab: "stale" }), /Tab/);
+	await assert.rejects(human({ ...replay, input: { ...click.input, x: 21 } }), /changed/);
+	const read = async () =>
+		(await human({ action: "evaluate", script: "document.querySelector('#button').textContent" })).result;
+	assert.equal(await read(), "Start");
+	await human(replay);
+	assert.equal(await read(), "Done");
+	await assert.rejects(human(replay), /changed/);
+	const key = { ...click, input: { kind: "key", key: "Tab" } } as const;
+	await human({ ...key, replay: (await human(key)).recorded!.signature });
+	const wheel = { ...click, input: { kind: "scroll", x: 15, y: 120, dx: 0, dy: 60 } } as const;
+	const token = (await human(wheel)).recorded!.signature;
+	await human({ ...wheel, replay: token });
+	await until(state, (s) => s.scroll?.y === 60);
+	await human({ action: "evaluate", script: "history.pushState({}, '', '/other')" });
+	await assert.rejects(human({ ...wheel, replay: token }), /changed/);
+	await human({ action: "resume" });
+	await assert.rejects(human(replay), /Take over/);
+	await human({ action: "takeover" });
+	await human({ action: "navigate", url: `${url}?private=secret` });
+	await assert.rejects(human(replay), /changed/);
+});
+
 test("site data is owner-only, scoped to the current page and rejects stale edits", async (t) => {
 	const { run, human, state, url } = await fixture(t);
 	await run({ action: "navigate", url });

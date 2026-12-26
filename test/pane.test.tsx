@@ -61,6 +61,8 @@ async function render(logs?: string[]) {
 				return { result: logs ?? [`entry: ${command.panel}`] };
 			case "inspect":
 				return { result: "<h1>Title</h1>" };
+			case "recorder":
+				return command.replay ? {} : { recorded: { tag: "input", signature: "sample" } };
 			case "annotate": {
 				const { x, y, width = 10, height = 10 } = command;
 				return { annotation: { url, viewport, screenshot: "AAAA", comment: "", region: { x, y, width, height } } };
@@ -108,6 +110,63 @@ it("releases a cancelled drag at its last position with the original button", as
 	await waitFor(() =>
 		assert.deepEqual(commands.at(-1), { action: "mouse", event: "up", x: 130, y: 134, button: "middle" }),
 	);
+});
+
+it("records only with takeover, pauses for private text and waits for confirmation before replay", async () => {
+	const { surface, select, commands } = await render();
+	await click("Developer tools");
+	await click("Recorder");
+	await page.screen.findByText(/Choose Take over/);
+	await click("Take over");
+	await click("Record");
+	select(50, 90);
+	fireEvent.paste(surface, { clipboardData: { getData: () => "private-content" } });
+	fireEvent.keyDown(surface, { key: "x" });
+	fireEvent.keyDown(surface, { key: "Tab" });
+	await page.screen.findByText("Tab · input");
+	await click("Stop");
+	assert.equal(page.screen.getAllByText("Manual input").length, 1);
+	const recorded = () => commands.filter((c) => c.action === "recorder");
+	assert.equal(recorded().length, 2);
+	assert.doesNotMatch(JSON.stringify(recorded()), /private-content/);
+	await click("Replay");
+	await click("Cancel");
+	assert.equal(recorded().length, 2);
+	await click("Replay");
+	await click("Run steps");
+	await page.screen.findByText(/Perform this input/);
+	assert.equal(recorded().length, 3);
+	await click("Continue");
+	await page.screen.findByText("Playback complete.");
+	assert.equal(recorded().length, 4);
+	await click("Remove step 2");
+	assert.ok(!page.screen.queryByText("Manual input"));
+	await click("Move step 2 up");
+	assert.match(page.screen.getAllByRole("listitem").find((item) => item.closest("ol"))?.textContent ?? "", /Tab/);
+	await click("Clear");
+	assert.ok(!page.screen.queryByText("Tab · input"));
+});
+
+it("stops subsequent steps on Stop and when leaving the recorder", async () => {
+	const { select, commands } = await render();
+	await click("Take over");
+	await page.screen.findByText("You have control");
+	await click("Developer tools");
+	await click("Recorder");
+	await click("Record");
+	select(50, 90);
+	select(80, 70);
+	await page.screen.findByText("Click input · 140, 100");
+	await click("Stop");
+	const count = () => commands.filter((c) => c.action === "recorder" && c.replay).length;
+	for (const [i, label] of ["Stop", "Console"].entries()) {
+		await click("Replay");
+		await click("Run steps");
+		await waitFor(() => assert.equal(count(), i + 1));
+		await click(label);
+		await new Promise((resolve) => setTimeout(resolve, 420));
+		assert.equal(count(), i + 1);
+	}
 });
 
 it("moves focus across browser tabs without switching until Enter", async () => {

@@ -1,5 +1,9 @@
 # Security
 
+Recorder is owner-only and requires takeover. The panel keeps steps in memory. The server compares the tab, URL, viewport, action and target metadata using a signature scoped to the current takeover. The panel receives a short tag and signature. The recorder does not store typed or pasted text. Normal input still goes to the website. Click positions and navigation keys can reveal interaction patterns. Avoid recording sensitive workflows, including on-screen keypads.
+
+Replaying clicks and keys can submit forms, change data or navigate away. Target checks cannot detect every change in page behavior. Review each step and restore the intended starting state before running. Stop prevents subsequent steps. It cannot undo an action already sent to Chromium.
+
 The Storage panel requires owner takeover. It checks the active tab and URL and uses the main frame's storage key. Local storage and cookies can affect other conversations in the project. Cookies can also span subdomains. Session storage is scoped to the tab and origin. Review the exact target before saving or deleting. A site can change data concurrently or recreate an item.
 
 Storage lists omit values. Cookie values never go to the panel. Edit reads a single web storage value on demand. Common credential names and patterns, keys longer than 1,024 characters and values longer than 16,384 characters are excluded from editing. Detection is best effort. Key names, cookie metadata and editable values may contain private information. The panel has no export or chat action. Sites and browser tools can still access ordinary web storage after you resume.
