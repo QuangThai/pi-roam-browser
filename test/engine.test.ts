@@ -403,3 +403,35 @@ test("only the owner can capture a PNG of the current viewport or full document"
 	await human({ action: "evaluate", script: "document.body.style.height='50000px'" });
 	await assert.rejects(human({ ...capture, full: true }), /too large/);
 });
+
+test("HTML export is owner-only, scoped to the selected element and strips form values", async (t) => {
+	const { state, run, human, url, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await evaluate(
+		`document.querySelector("#button").innerHTML='Save<input value="secret"><textarea>private</textarea><span data-token="hidden">label</span>'`,
+	);
+	const tab = (await state()).active;
+	const point = { x: 10, y: 10 };
+	const command = { action: "elementHTML", tab, selector: "#button", ...point } as const;
+	await assert.rejects(run(command), /owner/);
+	const reply = await human({ action: "inspect", ...point });
+	assert.equal(reply.inspection?.selector, "#button");
+	assert.equal(reply.inspection?.styles.color, "rgb(10, 20, 30)");
+	assert.equal(reply.inspection?.region.width, 100);
+	const html = String((await human(command)).result);
+	assert.match(html, /^<button id="button">Save/);
+	assert.doesNotMatch(html, /secret|private|hidden|onclick|data-token/);
+	await assert.rejects(human({ ...command, selector: "#wrong" }), /changed/);
+	await assert.rejects(human({ ...command, tab: "stale" }), /changed/);
+});
+
+test("clearing one diagnostics panel keeps the others and does not pause Pi", async (t) => {
+	const { state, run, human, url } = await fixture(t);
+	await run({ action: "navigate", url });
+	const tab = (await state()).active;
+	const clear = { action: "clearLogs", panel: "console", tab } as const;
+	await assert.rejects(run(clear), /owner/);
+	await human(clear);
+	assert.deepEqual((await run({ action: "diagnostics", panel: "console" })).result, []);
+	assert.match(String((await run({ action: "diagnostics", panel: "network" })).result), /GET 200/);
+});

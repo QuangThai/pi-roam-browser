@@ -33,7 +33,7 @@ const initial: BrowserState = {
 	revision: 7,
 };
 
-async function render() {
+async function render(logs?: string[]) {
 	const commands: Command[] = [];
 	const batches: { notes: Annotation[]; message: string }[] = [];
 	const state = { ...initial };
@@ -54,7 +54,7 @@ async function render() {
 				state.viewport = { width: command.width, height: command.height };
 				break;
 			case "diagnostics":
-				return { result: [`entry: ${command.panel}`] };
+				return { result: logs ?? [`entry: ${command.panel}`] };
 			case "inspect":
 				return { result: "<h1>Title</h1>" };
 			case "annotate": {
@@ -505,4 +505,47 @@ it("positions the Pi cursor and highlight relative to the scaled page and hides 
 	await page.screen.findByText("You have control");
 	assert.equal(document.querySelector("[data-pi-action]"), null);
 	assert.deepEqual(commands, [{ action: "takeover" }]);
+});
+
+it("filters and pauses diagnostics, sends only the matches, and clears the selected panel", async () => {
+	const logs = ["log: detail", "warning: slow query", "error: missing icon", "error: bad request"];
+	const { batches, commands } = await render(logs);
+	await click("Developer tools");
+	await page.screen.findByText("log: detail");
+	await click("Pause");
+	await page.user.selectOptions(page.screen.getByLabelText("Filter by level"), "error");
+	await page.user.type(page.screen.getByLabelText("Filter entries"), "ICON");
+	assert.equal(page.screen.queryByText("log: detail"), null);
+	assert.equal(page.screen.queryByText("error: bad request"), null);
+	await click("Send to Pi");
+	await page.screen.findByRole("button", { name: "Sent" });
+	assert.match(batches[0].message, /missing icon/);
+	assert.doesNotMatch(batches[0].message, /detail|query|bad request/);
+	assert.deepEqual(commands, []);
+	await click("Clear entries");
+	await page.screen.findByText("No console messages yet.");
+	assert.deepEqual(commands, [{ action: "clearLogs", tab: "1", panel: "console" }]);
+	await click("Go live");
+	await page.screen.findByText("error: missing icon");
+});
+
+it("separates failed requests from Fetch and XHR and sends the filtered subset", async () => {
+	const { batches } = await render([
+		"GET 200 document https://site/",
+		"POST 201 fetch https://site/add",
+		"GET 404 image https://site/logo.png",
+		"GET 200 xhr https://site/list",
+	]);
+	await click("Developer tools");
+	await click("Network");
+	const filter = page.screen.getByLabelText("Filter by level");
+	await page.user.selectOptions(filter, "error");
+	await page.screen.findByText("1 / 4");
+	await page.user.selectOptions(filter, "api");
+	await page.screen.findByText("2 / 4");
+	await click("Send to Pi");
+	await page.screen.findByRole("button", { name: "Sent" });
+	assert.match(batches[0].message, /POST 201 fetch/);
+	assert.match(batches[0].message, /GET 200 xhr/);
+	assert.doesNotMatch(batches[0].message, /document|logo.png/);
 });

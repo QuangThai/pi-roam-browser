@@ -34,6 +34,10 @@ export function diagnostics(page: Page, paused: () => boolean) {
 		read(panel: Panel) {
 			return paused() ? panels[panel].concat(privatePanels[panel]).slice(-100) : panels[panel].slice();
 		},
+		clear(panel: Panel) {
+			panels[panel].length = 0;
+			privatePanels[panel].length = 0;
+		},
 		clearPrivate() {
 			for (const entries of Object.values(privatePanels)) entries.length = 0;
 		},
@@ -57,7 +61,7 @@ function capture(page: Page, signal?: AbortSignal) {
 }
 
 // Runs in the page. Return selected metadata rather than copying inputs or an entire DOM subtree.
-function describeElement({ x, y }: Point) {
+function describeElement({ x, y, expected }: Point & { expected?: string }) {
 	const element = document.elementFromPoint(x, y);
 	if (!element) return;
 	const path: string[] = [];
@@ -71,6 +75,23 @@ function describeElement({ x, y }: Point) {
 		const index = parent ? Array.from(parent.children).indexOf(node) + 1 : 0;
 		path.unshift(node.localName + (index ? `:nth-child(${index})` : ""));
 		node = parent;
+	}
+	const selector = path.join(" > ");
+	let html: string | undefined;
+	if (expected !== undefined) {
+		if (selector !== expected) throw new Error("The element changed. Select it again.");
+		// Export only on explicit request, excluding form state, scripts and inline event handlers.
+		if (element.matches("script,style,template,noscript")) throw new Error("Choose a visible element.");
+		const copy = element.cloneNode(true) as Element;
+		for (const child of copy.querySelectorAll("script,style,template,noscript")) child.remove();
+		for (const item of [copy, ...copy.querySelectorAll("*")]) {
+			if (item.matches("textarea,[contenteditable]")) item.replaceChildren();
+			for (const attr of [...item.attributes]) {
+				if (/^(on|data-)|^(value|checked|selected|srcdoc|nonce)$/i.test(attr.name)) item.removeAttribute(attr.name);
+			}
+		}
+		html = copy.outerHTML;
+		if (html.length > 65536) throw new Error("HTML exceeds 64 KiB. Select a smaller element.");
 	}
 	const style = getComputedStyle(element);
 	const styles = Object.fromEntries(
@@ -95,14 +116,23 @@ function describeElement({ x, y }: Point) {
 	const { x: left, y: top, width, height } = element.getBoundingClientRect();
 	const region = { x: left, y: top, width, height };
 	const details = {
-		selector: path.join(" > "),
+		selector,
 		tag: element.localName,
 		classes: element.getAttribute("class"),
 		role: element.getAttribute("role"),
 		label: element.getAttribute("aria-label"),
 		text: element.textContent?.trim().slice(0, 300),
 	};
-	return { element: JSON.stringify(details), region, styles, scroll: { x: window.scrollX, y: window.scrollY } };
+	return {
+		html,
+		selector,
+		tag: details.tag,
+		classes: details.classes,
+		element: JSON.stringify(details),
+		region,
+		styles,
+		scroll: { x: window.scrollX, y: window.scrollY },
+	};
 }
 
 function selectedRegion(point: Point & Partial<Region>, element?: Region): Region {
@@ -214,6 +244,11 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 			return { screenshot: await capture(page, signal) };
 		case "read":
 			return { result: await page.ariaSnapshot({ signal }) };
+		case "elementHTML": {
+			const info = await page.evaluate(describeElement, { x: command.x, y: command.y, expected: command.selector });
+			if (!info?.html) throw new Error("Select the element again.");
+			return { result: info.html };
+		}
 		case "inspect":
 		case "annotate": {
 			const { x, y } = command;
@@ -225,14 +260,29 @@ export async function pageAction(page: Page, command: Command, folder: string, s
 			);
 			if (command.action === "inspect")
 				return {
+					inspection:
+						!signal && info
+							? {
+									selector: info.selector,
+									tag: info.tag,
+									classes: info.classes,
+									styles: info.styles,
+									scroll: info.scroll,
+									region: info.region,
+								}
+							: undefined,
 					result: info
 						? `${info.element}\n${JSON.stringify({ region: info.region, styles: info.styles }, null, 2)}`
 						: "No element at this point",
 				};
+			if (command.expected && info?.selector !== command.expected)
+				throw new Error("The element changed. Select it again.");
 			const region = selectedRegion(command, info?.region);
 			return {
 				annotation: {
-					...info,
+					element: info?.element,
+					styles: info?.styles,
+					scroll: info?.scroll,
 					region,
 					viewport: page.viewportSize()!,
 					url: page.url(),

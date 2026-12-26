@@ -52,10 +52,12 @@ export const parameters = {
 } as const;
 
 export const Command = union([
+	obj({ action: lit("elementHTML"), ...tab, ...position, selector }),
+	obj({ action: lit("clearLogs"), ...tab, panel }),
 	obj({ action: lit("capture"), ...tab, full: bool() }),
 	obj({ action: lit("state"), since: opt(int()), pane: opt(obj(parameters.resize)) }),
 	obj({ action: oneOf("install", "servers", "takeover", "resume", "fit") }),
-	obj({ action: lit("annotate"), ...position, width: opt(num()), height: opt(num()) }),
+	obj({ action: lit("annotate"), expected: opt(selector), ...position, width: opt(num()), height: opt(num()) }),
 	obj({ action: oneOf("back", "forward", "tabs", "screenshot", "read") }),
 	obj({ action: lit("reload"), ...parameters.reload }),
 	obj({ action: lit("new"), ...parameters.new }),
@@ -115,7 +117,16 @@ export type BrowserState = {
 };
 /** A development server on the device Pi Roam runs on. Its title is the page's own words. */
 export type LocalServer = { url: string; title: string };
+export type Inspection = {
+	selector: string;
+	tag: string;
+	classes: string | null;
+	styles: Record<string, string>;
+	region: Region;
+	scroll: Point;
+};
 export type Reply = {
+	inspection?: Inspection;
 	png?: string;
 	servers?: LocalServer[];
 	state?: BrowserState;

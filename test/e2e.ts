@@ -246,6 +246,29 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 			.filter({ hasText: "Review this crop" })
 			.getByRole("button", { name: /browser.png/ })
 			.waitFor();
+		// The inspector works on the streamed page, without clicking through to the link.
+		await page.evaluate(() =>
+			Object.defineProperty(navigator, "clipboard", {
+				configurable: true,
+				value: {
+					writeText: async (text: string) => {
+						document.body.dataset.copied = text;
+					},
+				},
+			}),
+		);
+		await screen.click({ button: "right" });
+		await page.getByRole("menuitem", { name: "Inspect", exact: true }).click();
+		const panel = page.getByRole("region", { name: "Developer tools panel" });
+		await panel.getByRole("button", { name: "Copy selector" }).click();
+		await page.locator('body[data-copied="#hero"]').waitFor();
+		await panel.getByRole("button", { name: "Copy CSS" }).click();
+		await page.waitForFunction(() => document.body.dataset.copied?.includes("background-color: rgb(0, 170, 238)"));
+		await panel.getByRole("button", { name: "Copy HTML" }).click();
+		await page.waitForFunction(() => document.body.dataset.copied?.includes('id="hero"'));
+		await panel.getByRole("button", { name: "Ask Pi" }).click();
+		await page.getByRole("textbox", { name: "Message about this element" }).waitFor();
+		await page.getByRole("button", { name: "Cancel", exact: true }).click();
 		assert.deepEqual(server.errors, []);
 		assert.deepEqual(server.pageErrors, []);
 	} finally {

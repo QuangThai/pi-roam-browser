@@ -8,6 +8,10 @@ Chat links open only on a user gesture. Local addresses resolve on the Pi Roam h
 
 The PNG capture command is owner-only. The viewer receives the whole viewport before cropping a region locally. Only the selected crop is attached when sending a region. Check the preview for sensitive content, including offscreen content in full-page captures. Saving and copying send the image to the viewer's device. Send to Chat submits it to the conversation.
 
+Only the owner can request the inspector's HTML export and clear a diagnostics panel. HTML export removes scripts, inline event handlers, form value attributes, textarea contents and data attributes. It can still contain private text, URLs and unsafe markup. Review it before sharing or using it. The exported HTML is never attached to Ask Pi. Screenshots and element context can still show page content.
+
+Filtering logs limits the entries sent by Send to Pi. Review the matching lines and current page URL for secrets before sending. Pausing the display does not stop collection.
+
 ## Report privately
 
 [Report a vulnerability on GitHub](https://github.com/rolandkakonyi/pi-roam-browser/security/advisories/new) rather than opening a public issue. Include the Pi Roam and plugin versions, OS, expected boundary, what happened, and a minimal example using a local fixture or test account.

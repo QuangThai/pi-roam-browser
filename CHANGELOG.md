@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Inspect element dimensions, colours and layout in the pane. Copy the selector, computed CSS or filtered HTML, or ask Pi about the selection.
+- Search, filter, pause, clear and copy tab diagnostics. Send only matching entries to Pi.
+
 - Open local development URLs from chat links, code and tool output in a new Browser tab.
 - Preview a viewport, full document or selected region before copying, downloading or sending a PNG with a message.
 

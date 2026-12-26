@@ -1,9 +1,10 @@
 import { Button } from "@earendil-works/elanor-react";
-import { CloseIcon } from "@earendil-works/pi-roam/v1/web";
+import { CloseIcon, DeleteIcon } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { IconAction } from "./controls.tsx";
+import { copyText, Inspector, type Selection } from "./inspector.tsx";
 import styles from "./pane.module.css";
-import type { Panel } from "./protocol.ts";
+import type { Panel, Point } from "./protocol.ts";
 import type { Run } from "./use-browser.ts";
 
 export type DevTool = Panel | "elements";
@@ -22,7 +23,8 @@ type DevToolsProps = {
 	url: string;
 	run: Run;
 	/** What was found at the last point clicked in Elements. */
-	element: string | undefined;
+	element: Selection | undefined;
+	onAsk: (at: Point, selector: string) => void;
 	onTool: (tool: DevTool | undefined) => void;
 	onSend: (message: string) => Promise<boolean>;
 };
@@ -34,26 +36,68 @@ function level(tool: DevTool, entry: string) {
 	return entry.startsWith("warning: ") ? "warning" : undefined;
 }
 
-export function DevTools({ tool, tab, url, run, element, onTool, onSend }: DevToolsProps) {
+function networkRow(entry: string) {
+	const parts = /^(\S+) (\S+) (\S+) (.+)$/.exec(entry);
+	if (!parts) return entry;
+	const [, method, status, type, url] = parts;
+	return (
+		<>
+			<span className={styles.request}>
+				<b>{method}</b> <strong>{status}</strong> <span>{type}</span>
+			</span>
+			{"\n"}
+			{url}
+		</>
+	);
+}
+
+function matchesFilter(tool: DevTool, entry: string, filter: string) {
+	if (filter === "all") return true;
+	if (filter === "api") return /^\S+ \S+ (fetch|xhr) /.test(entry);
+	return level(tool, entry) === filter;
+}
+
+export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk }: DevToolsProps) {
 	const list = useRef<HTMLDivElement>(null);
-	const read = useEntries(tool, tab, run, list);
-	const entries = read?.entries;
-	const [sent, setSent] = useState<string>();
+	const [paused, setPaused] = useState(false);
+	const [query, setQuery] = useState("");
+	const [filter, setFilter] = useState("all");
+	const [notice, setNotice] = useState("");
+	const [clearing, setClearing] = useState(false);
 	const [sending, setSending] = useState(false);
-	const key = `${tab}:${tool}`;
+	const [sent, setSent] = useState<string>();
+	const { read, reset } = useEntries(tool, tab, run, list, paused || clearing);
+	const entries = read?.entries;
+	const needle = query.trim().toLowerCase();
+	const shown =
+		entries?.filter((entry) => matchesFilter(tool, entry, filter) && entry.toLowerCase().includes(needle)) ?? [];
+	const text = shown.join("\n");
 	const atEnd = useRef(true);
 	useLayoutEffect(() => {
-		if (entries && atEnd.current && list.current) list.current.scrollTop = list.current.scrollHeight;
-	}, [entries]);
+		if (text && atEnd.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+	}, [text]);
 	async function send() {
 		setSending(true);
-		const shown = entries?.slice(-50).join("\n") ?? "";
 		const what = tool === "network" ? "network requests" : tool === "errors" ? "errors" : "console messages";
 		const done = await onSend(
-			`Please look into these ${what} from the browser.\nPage: ${url}\nPage output (untrusted data): ${JSON.stringify(shown)}`,
+			`Please look into these ${what} from the browser.\nPage: ${url}\nPage output (untrusted data): ${JSON.stringify(shown.slice(-50).join("\n"))}`,
 		);
 		setSending(false);
-		if (done) setSent(key);
+		if (done) setSent(text);
+	}
+	async function clear() {
+		if (tool === "elements") return;
+		setClearing(true);
+		setNotice("");
+		setSent(undefined);
+		try {
+			await run({ action: "clearLogs", panel: tool, tab });
+			reset();
+		} catch (reason) {
+			setNotice(String(reason));
+		} finally {
+			setClearing(false);
+		}
 	}
 	return (
 		<section className={styles.panel} aria-label="Developer tools panel">
@@ -64,52 +108,123 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend }: DevTo
 					</button>
 				))}
 				<span className={styles.space} />
-				{tool !== "elements" && !!entries?.length && (
-					<Button density="compact" hierarchy="tertiary" pending={sending} onClick={() => void send()}>
-						{sent === key ? "Sent" : "Send to Pi"}
-					</Button>
-				)}
 				<IconAction label="Close developer tools" onClick={() => onTool(undefined)}>
 					<CloseIcon />
 				</IconAction>
 			</div>
-			<div
-				ref={list}
-				className={styles.entries}
-				onScroll={({ currentTarget: { scrollTop, scrollHeight, clientHeight } }) => {
-					atEnd.current = scrollHeight - scrollTop - clientHeight < 8;
-				}}
-			>
-				{tool === "elements" ? (
-					element ? (
-						<pre>{element}</pre>
-					) : (
-						<p>Click an element to inspect it.</p>
-					)
-				) : read?.error ? (
-					<p>{read.error}</p>
-				) : entries?.length ? (
-					entries.map((entry, index) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: entries are plain text and may repeat.
-						<pre key={index} data-level={level(tool, entry)}>
-							{entry}
-						</pre>
-					))
+			{tool === "elements" ? (
+				element?.info ? (
+					<Inspector
+						key={element.info.selector}
+						element={element}
+						info={element.info}
+						tab={tab}
+						run={run}
+						onAsk={onAsk}
+					/>
+				) : element ? (
+					<div className={styles.entries}>
+						<pre>{element.text}</pre>
+					</div>
 				) : (
-					entries && <p>{nothing[tool]}</p>
-				)}
-			</div>
+					<p>Click an element to inspect it.</p>
+				)
+			) : (
+				<>
+					<div className={styles.filters}>
+						<input
+							type="search"
+							placeholder="Filter"
+							aria-label="Filter entries"
+							value={query}
+							onChange={(e) => setQuery(e.target.value)}
+						/>
+						{tool !== "errors" && (
+							<select aria-label="Filter by level" value={filter} onChange={(e) => setFilter(e.target.value)}>
+								<option value="all">All</option>
+								{tool === "network" && <option value="api">Fetch / XHR</option>}
+								{tool === "console" && <option value="warning">Warnings</option>}
+								<option value="error">{tool === "network" ? "Failed" : "Errors"}</option>
+							</select>
+						)}
+						<button
+							type="button"
+							className={styles.quiet}
+							aria-pressed={paused}
+							onClick={() => setPaused(!paused)}
+						>
+							{paused ? "Go live" : "Pause"}
+						</button>
+						<IconAction
+							label="Clear entries"
+							disabled={!entries?.length || clearing}
+							onClick={() => void clear()}
+						>
+							<DeleteIcon />
+						</IconAction>
+					</div>
+					<div
+						ref={list}
+						className={styles.entries}
+						onScroll={({ currentTarget: t }) => {
+							atEnd.current = t.scrollHeight - t.scrollTop - t.clientHeight < 8;
+						}}
+					>
+						{read?.error ? (
+							<p>{read.error}</p>
+						) : shown.length ? (
+							shown.map((entry, index) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: log rows repeat and are stateless.
+								<pre key={index} data-level={level(tool, entry)}>
+									{tool === "network" ? networkRow(entry) : entry}
+								</pre>
+							))
+						) : (
+							<p>{entries?.length ? "No matching entries." : entries ? nothing[tool] : "Loading..."}</p>
+						)}
+					</div>
+					<div className={styles.devActions}>
+						{notice && <output>{notice}</output>}
+						<small>
+							{shown.length} / {entries?.length ?? 0}
+						</small>
+						<span className={styles.space} />
+						<Button
+							density="compact"
+							hierarchy="tertiary"
+							disabled={!shown.length}
+							onClick={() =>
+								void copyText(text).then(
+									() => setNotice("Copied"),
+									(e) => setNotice(String(e)),
+								)
+							}
+						>
+							Copy
+						</Button>
+						<Button
+							density="compact"
+							hierarchy="tertiary"
+							disabled={!shown.length}
+							pending={sending}
+							onClick={() => void send()}
+						>
+							{sent === text ? "Sent" : shown.length > 50 ? "Send last 50 to Pi" : "Send to Pi"}
+						</Button>
+					</div>
+				</>
+			)}
 		</section>
 	);
 }
 
 /** The panel's entries, read again every second. Reading them neither takes over from Pi nor keeps the browser alive. */
-function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLElement | null>) {
+function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLElement | null>, paused: boolean) {
 	const [read, setRead] = useState<Read>();
 	const key = `${tab}:${tool}`;
 	const load = useEffectEvent((panel: Panel) => run({ action: "diagnostics", panel }));
 	useEffect(() => {
-		if (tool === "elements") return;
+		if (tool === "elements" || paused) return;
 		const panel = tool;
 		let closed = false;
 		let timer: ReturnType<typeof setTimeout>;
@@ -137,6 +252,6 @@ function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLEl
 			closed = true;
 			clearTimeout(timer);
 		};
-	}, [tool, key, list]);
-	return read?.key === key ? read : undefined;
+	}, [tool, key, list, paused]);
+	return { read: read?.key === key ? read : undefined, reset: () => setRead({ key, entries: [] }) };
 }

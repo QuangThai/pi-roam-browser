@@ -104,7 +104,25 @@ async function shots(page: Page) {
 	await button("Take over").waitFor();
 	await button("Developer tools").click();
 	await shoot("console");
+	await button("Network").click();
+	await shoot("network");
 	await button("Developer tools").click();
+	await page.waitForTimeout(500);
+	await screen.click({ button: "right", position: { x: 90, y: 230 } });
+	await page.getByRole("menuitem", { name: "Inspect", exact: true }).click();
+	await button("Copy CSS").waitFor();
+	await shoot("inspector");
+	const pane = page.locator("[data-browser-pane]");
+	await pane.evaluate((el) => {
+		el.style.maxWidth = "320px";
+	});
+	await page.waitForTimeout(250);
+	await pane.screenshot({ path: join(out, `${values.name}-narrow.png`) });
+	await pane.evaluate((el) => {
+		el.style.maxWidth = "";
+	});
+	await button("Resume").click();
+	await button("Take over").waitFor();
 	await button("Responsive mode").click();
 	await shoot("viewport");
 	await button("Responsive mode").click();

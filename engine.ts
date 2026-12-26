@@ -372,12 +372,26 @@ class Project {
 	async run(scope: Scope, command: Command): Promise<Reply> {
 		const { agent, conversation } = scope;
 		const { action } = command;
-		if (agent && ["state", "takeover", "resume", "install", "servers", "fit", "moveTab", "capture"].includes(action))
+		if (
+			agent &&
+			[
+				"state",
+				"takeover",
+				"resume",
+				"install",
+				"servers",
+				"fit",
+				"moveTab",
+				"capture",
+				"elementHTML",
+				"clearLogs",
+			].includes(action)
+		)
 			throw new Error("This action is reserved for the browser owner");
 		if (this.closing) await this.closing;
 		const signal = agent ? this.access.signal : undefined;
 		signal?.throwIfAborted();
-		const poll = !agent && (action === "state" || action === "diagnostics");
+		const poll = !agent && (action === "state" || action === "diagnostics" || action === "clearLogs");
 		if (!poll) this.touch();
 		if (action === "resume") {
 			if (this.access.signal.aborted) {
@@ -459,8 +473,15 @@ class Project {
 		}
 		const tab = group.active;
 		if (!tab) throw new Error("Open a new browser tab first");
-		if (command.action === "capture" && command.tab !== tab.id)
+		if (
+			(command.action === "capture" || command.action === "elementHTML" || command.action === "clearLogs") &&
+			command.tab !== tab.id
+		)
 			throw new Error("The selected tab changed. Try again.");
+		if (command.action === "clearLogs") {
+			tab.logs.clear(command.panel);
+			return {};
+		}
 		if (command.action === "diagnostics") return { result: tab.logs.read(command.panel) };
 		if (command.action === "fit") {
 			tab.fitPane = true;

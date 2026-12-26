@@ -18,8 +18,8 @@ import { type DevTool, DevTools } from "./devtools.tsx";
 import { Files } from "./files.tsx";
 import { Tabs, Toolbar } from "./navigation.tsx";
 import styles from "./pane.module.css";
-import type { Annotation, BrowserState, Command, Point } from "./protocol.ts";
-import { Screen } from "./screen.tsx";
+import type { Annotation, BrowserState, Command, Inspection, Point } from "./protocol.ts";
+import { bounds, Screen } from "./screen.tsx";
 import { Empty, Start } from "./start.tsx";
 import { useTerminalLinks } from "./terminal-links.tsx";
 import { type Act, type Run, useBrowser } from "./use-browser.ts";
@@ -51,7 +51,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	useTerminalLinks(pane, conversation, !!state, act);
 	const [capture, setCapture] = useState<string>();
 	const [tool, setTool] = useState<Tool>();
-	const [element, setElement] = useState<{ tab: string; text: string }>();
+	const [element, setElement] = useState<{ tab: string; url: string; at: Point; text: string; info?: Inspection }>();
 	const [notes, setNotes] = useState<Note[]>([]);
 	const [draft, setDraft] = useState<Note>();
 	const [message, setMessage] = useState("");
@@ -72,6 +72,24 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		if (capture && capture !== active) setCapture(undefined);
 	}, [capture, active]);
 	const tab = state?.tabs.find((t) => t.id === active);
+	const selected =
+		tool === "elements" && tab && element?.tab === tab.id && element.url === tab.url ? element : undefined;
+	const info = selected?.info;
+	const visible =
+		info && state?.scroll
+			? {
+					...info.region,
+					x: info.region.x + info.scroll.x - state.scroll.x,
+					y: info.region.y + info.scroll.y - state.scroll.y,
+				}
+			: info?.region;
+	const target =
+		selected && visible && info
+			? {
+					...selected,
+					at: { x: selected.at.x + visible.x - info.region.x, y: selected.at.y + visible.y - info.region.y },
+				}
+			: selected;
 	const [visited, setVisited] = useState<{ tab: string; url: string }>();
 
 	function open(next?: Tool) {
@@ -83,7 +101,14 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		if (command.action === "annotate" && (draft || sending)) return;
 		act(command, (reply) => {
 			if (!state) return;
-			if (command.action === "inspect") setElement({ tab: state.active, text: String(reply.result) });
+			if (command.action === "inspect")
+				setElement({
+					tab: state.active,
+					url: tab?.url ?? "",
+					at: { x: command.x, y: command.y },
+					info: reply.inspection,
+					text: String(reply.result),
+				});
 			if (reply.annotation) setDraft({ id: ++serial.current, tab: state.active, annotation: reply.annotation });
 		});
 	}
@@ -109,12 +134,13 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		open();
 	}
 	/** Asks Pi about one element. Pi pauses while the question is written, and goes on with it if it was at work before. */
-	function ask(at: Point, comment = "") {
+	function ask(at: Point, comment = "", expected?: string) {
 		if (!state || draft || sending) return;
 		const { active: tab, control: before } = state;
-		setTool("annotate");
-		act({ action: "annotate", ...at }, ({ annotation }) => {
+		if (!expected) setTool("annotate");
+		act({ action: "annotate", ...at, ...(expected ? { expected } : {}) }, ({ annotation }) => {
 			if (!annotation) return;
+			setTool("annotate");
 			const id = ++serial.current;
 			setDraft({ id, tab, annotation: { ...annotation, comment }, ask: { resume: before !== "human" } });
 		});
@@ -237,7 +263,9 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 										human={state.control === "human"}
 										frame={state.frame}
 										viewport={state.viewport}
-										pendingSize={state.fitPane && !annotating ? pendingSize : undefined}
+										pendingSize={
+											state.fitPane && !annotating && tool !== "elements" ? pendingSize : undefined
+										}
 										zoom={state.fitPane ? zoom : 1}
 										onScale={setScale}
 										mode={annotating ? "annotate" : tool === "elements" ? "inspect" : undefined}
@@ -266,6 +294,14 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 											tab?.url === "about:blank" && control !== "agent" && !annotating ? start : undefined
 										}
 									>
+										{visible && (
+											<div
+												aria-hidden="true"
+												data-inspected=""
+												className={styles.highlight}
+												style={bounds(visible, state.viewport)}
+											/>
+										)}
 										{activity && !annotating && tool !== "elements" && (
 											<AgentOverlay activity={activity} viewport={state.viewport} />
 										)}
@@ -296,7 +332,9 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									tab={tab.id}
 									url={tab.url}
 									run={run}
-									element={element?.tab === tab.id ? element.text : undefined}
+									key={`${tab.id}:${dev}:${state.control === "human"}`}
+									element={target}
+									onAsk={(at, selector) => ask(at, "", selector)}
 									onTool={open}
 									onSend={(text) => deliver([], text)}
 								/>

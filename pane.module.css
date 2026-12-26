@@ -11,6 +11,7 @@
 	--hover: var(--semantic-color-background-fill-ghost-neutral-hover);
 	--radius: var(--semantic-dimension-radius-small);
 	contain: size;
+	container-type: inline-size;
 	position: relative;
 	display: flex;
 	flex-direction: column;
@@ -371,6 +372,24 @@
 	font: var(--semantic-typography-code-secondary);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
+}
+.request {
+	display: inline-flex;
+	gap: 8px;
+	align-items: baseline;
+	max-width: 100%;
+	color: var(--muted);
+}
+.request strong {
+	font-weight: 600;
+	color: var(--semantic-color-text-information);
+}
+.entries pre[data-level="error"] .request strong {
+	color: var(--semantic-color-text-negative);
+}
+.request b {
+	color: var(--semantic-color-text-primary);
+	font-weight: 500;
 }
 .entries pre + pre {
 	border-block-start: 1px solid var(--line);
@@ -785,4 +804,149 @@
 }
 .openBrowser:hover {
 	text-decoration: underline;
+}
+
+.highlight {
+	position: absolute;
+	pointer-events: none;
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+	background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.panel .panelHead {
+	flex-shrink: 0;
+	flex-wrap: wrap;
+}
+.filters,
+.identity,
+.devActions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 8px;
+	flex: none;
+	min-width: 0;
+}
+.filters,
+.identity {
+	border-bottom: 1px solid var(--line);
+}
+.filters input,
+.filters select {
+	box-sizing: border-box;
+	min-width: 0;
+	height: 26px;
+	padding-inline: 6px;
+	background: var(--semantic-color-background-fill-secondary);
+	border: 1px solid transparent;
+	border-radius: var(--radius);
+	color: inherit;
+	font: inherit;
+}
+.filters input {
+	flex: 1;
+	width: 0;
+}
+.filters select {
+	max-width: 34%;
+}
+.filters button {
+	padding: 4px 6px;
+}
+.devActions {
+	flex-wrap: wrap;
+	border-top: 1px solid var(--line);
+}
+.devActions small,
+.identity span,
+.devActions output {
+	color: var(--muted);
+}
+.devActions output {
+	flex-basis: 100%;
+	overflow-wrap: anywhere;
+}
+.identity {
+	justify-content: space-between;
+	padding-inline: 12px;
+}
+.identity button {
+	font: var(--semantic-typography-code-secondary);
+	color: var(--semantic-color-text-information);
+	cursor: pointer;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	text-align: left;
+	background: transparent;
+	border: 0;
+	padding: 2px 0;
+}
+.identity button:hover {
+	text-decoration: underline;
+}
+.identity span {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+.properties {
+	max-height: 178px;
+	margin: 0;
+	padding: 6px 12px;
+	overflow: auto;
+	overscroll-behavior: contain;
+	min-height: 54px;
+}
+.properties div {
+	display: grid;
+	grid-template-columns: minmax(80px, 32%) 1fr;
+	gap: 8px;
+	padding: 3px 0;
+}
+.properties dt {
+	color: var(--muted);
+}
+.properties dd {
+	font: var(--semantic-typography-code-secondary);
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.properties i {
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	margin-right: 7px;
+	border-radius: 3px;
+	box-shadow: inset 0 0 0 1px var(--line);
+	vertical-align: middle;
+}
+
+/* Preserve one row for panel navigation and controls in a narrow split. */
+@container (max-width: 365px) {
+	.panel .panelHead > button[aria-pressed] {
+		padding-inline: 4px;
+		font-size: 13px;
+	}
+	.status {
+		font-size: 12px;
+		gap: 1px;
+	}
+	.status .quiet {
+		padding-inline: 3px;
+	}
+	.status > output {
+		padding-inline: 3px;
+	}
+	.status > output::before {
+		margin-inline-end: 4px;
+	}
+	.devActions {
+		gap: 2px;
+		padding-inline: 5px;
+	}
+}
+@container (max-width: 330px) {
+	.status .quiet > span + span {
+		display: none;
+	}
 }
