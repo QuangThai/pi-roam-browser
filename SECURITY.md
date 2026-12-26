@@ -22,3 +22,7 @@ The plugin can reach sites accessible from the server, including local services.
 Takeover is not private browsing. Already running scripts may continue. Other tools, such as a shell, are outside this control. Check open pages, sign-ins and site data before resuming. Previously sent messages remain in the transcript if you share the session later.
 
 An annotation sends a screenshot of the **entire viewport**, not just the selection, along with page and element details. Check the image, URL and visible data before sending.
+
+**Send to Pi** in Developer tools puts up to 50 console messages, errors or request URLs in the transcript. While you have control that includes entries from your own browsing, which are otherwise discarded when you resume. Read them first.
+
+**Open in your browser** loads the page's address in your own browser, with your own sign-ins. Pi may have chosen that address, so check it before opening it.

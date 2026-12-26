@@ -3,86 +3,10 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
-import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import {
-	callAnswer,
-	ids,
-	owner,
-	TEST_MODEL_PROVIDER,
-	type TestServer,
-	targetPath,
-	testModelProvider,
-	testServer,
-} from "@earendil-works/pi-roam/v1/testing";
+import { TEST_MODEL_PROVIDER, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { chromium, type Page } from "playwright";
 import { localServer, pluginRoot } from "./plugin-root.ts";
-
-// Only the model is scripted. Its calls go through code mode, the session worker and the plugin's server facet.
-async function session(server: TestServer, url: string) {
-	const user = await owner(server, context);
-	const by = { kind: "person", person: user.person } as const;
-	const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	const evaluate = callAnswer("codemode", {
-		code: `return await tools.quangthai__browser__tools__evaluate({script:"fetch('/probe').then(r => r.ok)"})`,
-	});
-	const provider = await testModelProvider(
-		server,
-		{
-			workspace: pi,
-			by: user,
-			script: [
-				callAnswer("codemode", {
-					code: `return await tools.quangthai__browser__tools__navigate({url:${JSON.stringify(url)}})`,
-				}),
-				"Navigation complete",
-				evaluate,
-				"First attempt complete",
-				evaluate,
-				"Second attempt complete",
-				"Feedback received",
-			],
-		},
-		context,
-	);
-	return server.host.root(async (ctx) => {
-		const things = await ctx.get(Things, {});
-		const { workspace: project } = await makeWorkspace(
-			things,
-			Project,
-			{ workspace: pi, name: "Test project", input: { folder: server.home, private: true }, by },
-			ctx,
-		);
-		const { workspace } = await makeWorkspace(
-			things,
-			SessionWorkspace,
-			{
-				workspace: project,
-				name: "Test session",
-				input: { shared: false, model: { provider, model: ids.model("faux-1"), thinking: "off" } },
-				by,
-			},
-			ctx,
-		);
-		const { token } = await (await ctx.get(SignIns, {})).issue(
-			{
-				person: user.person,
-				name: user.name,
-				provider: "test",
-				subject: user.person,
-				label: "browser test",
-				kind: "browser",
-			},
-			ctx,
-		);
-		return {
-			token,
-			path: targetPath([pi, project, workspace], { kind: "workspace", workspace }, { kind: "app", app: CodingApp }),
-		};
-	}, context);
-}
+import { session } from "./session.ts";
 
 async function ask(page: Page, message: string, reply: string) {
 	await page.getByRole("textbox", { name: "Message", exact: true }).fill(message);
@@ -152,7 +76,8 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		assert.notEqual(before?.height, after?.height);
 		await page.getByRole("button", { name: "Take over" }).waitFor();
 		await screen.click();
-		await page.locator(`input[aria-label="Address"][value="${url}/review"]`).waitFor();
+		const address = `${url}/review`.replace("http://", "");
+		await page.locator(`input[aria-label="Address"][value="${address}"]`).waitFor();
 
 		// Run the same script before and after Resume; the fixture records the real side effect.
 		const resume = page.getByRole("button", { name: "Resume" });
@@ -164,17 +89,18 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await ask(page, "Evaluate after resume", "Second attempt complete");
 		assert.equal(probes, 1);
 
-		await page.getByRole("button", { name: "Developer tools" }).click();
+		await page.getByRole("button", { name: "Developer tools", exact: true }).click();
 		await page.getByRole("button", { name: "Network", exact: true }).click();
 		await page
 			.locator("pre")
 			.filter({ hasText: `${url}/probe` })
+			.first()
 			.waitFor();
-		await page.getByRole("button", { name: "Developer tools" }).click();
+		await page.getByRole("button", { name: "Developer tools", exact: true }).click();
 		const responsive = page.getByRole("button", { name: "Responsive mode" });
 		await responsive.click();
-		await page.getByRole("button", { name: "Mobile", exact: true }).click();
-		await page.getByText("390 × 844", { exact: true }).waitFor();
+		await page.getByRole("button", { name: "Mobile 390 × 844", exact: true }).click();
+		await responsive.filter({ hasText: "390 × 844" }).waitFor();
 		await responsive.click();
 		await page.waitForFunction(
 			() => document.querySelector<HTMLImageElement>('img[alt="Browser page"]')?.naturalWidth === 390,

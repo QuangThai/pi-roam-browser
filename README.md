@@ -1,25 +1,25 @@
 # Pi Roam Browser
 
+> A fork of [rolandkakonyi/pi-roam-browser](https://github.com/rolandkakonyi/pi-roam-browser) by Roland Kákonyi, with the same browser engine and a redesigned pane. It installs as `quangthai.browser`, with its own profiles and tool names. Don't run it together with the original.
+
 Open a real Chromium tab beside your Pi Roam conversation. Ask Pi to try a workflow, take control when you need to, then point to the exact element you want changed.
 
 ![In Pi Roam, a reviewer pins a comment to the Explore button, sends it to Pi, and sees the button change to View route.](docs/demo.gif)
 
-*The demo uses a local example page and a scripted agent.*
+*The demo uses a local example page and a scripted agent. This picture and the one below show the original pane.*
 
 ## Install
 
 In **Plugins → Add plugin**, paste the following source, review it and install:
 
 ```text
-npm:pi-roam-browser
+git:github.com/QuangThai/pi-roam-browser@main
 ```
-
-To follow the development branch instead, use `git:github.com/rolandkakonyi/pi-roam-browser@main`.
 
 Open an owner-only session with a working folder on **This device**, then choose **+ → Browser**. Select **Install Chromium** if prompted. The plugin downloads Playwright's matching Chromium build on the Pi Roam server. It doesn't use your personal Chrome profile.
 
 - **Requirements:** Pi Roam 1.10 or later in the 1.x series, network access for installation, and a host that supports sandboxed Chromium. For Linux setup, see [Contributing](CONTRIBUTING.md#run-locally).
-- **Updates:** To pin a release, use `npm:pi-roam-browser@0.1.1` or replace `@main` in the Git source with a [published tag](https://github.com/rolandkakonyi/pi-roam-browser/releases). Install only sources you trust: plugin code runs on the server.
+- **Updates:** Install only sources you trust: plugin code runs on the server.
 
 ## Try it
 
@@ -27,14 +27,15 @@ Open an owner-only session with a working folder on **This device**, then choose
 
 Pi's browser tools open the pane without moving focus out of chat. You can also enter an HTTP(S) URL yourself. `localhost` means the machine running Pi Roam.
 
-- **Take control.** Click **Take over** or interact with the page. Pi's browser tools pause across the project until you click **Resume**. Closing the pane or sending feedback does not resume control.
+- **Get around.** Tabs appear once there are two. The **•••** menu opens the page in your own browser or fills the screen with it.
+- **Take control.** Click **Take over**, change the address or interact with the page. Reading the address or the console leaves Pi at work. Pi's browser tools pause across the project until you click **Resume**. Closing the pane or sending feedback does not resume control.
 - **Give feedback.** Select **Annotate**, click an element or drag over a region, and save a comment. Edit or remove numbered comments before **Send to Pi**. Send drafts before closing the pane or switching conversations.
-- **Inspect the page.** Open **Developer tools** for console messages, errors, network summaries or element inspection. Refresh to see new entries. Network summaries include URLs, not response bodies.
-- **Transfer files.** Enter a Playwright selector and a project-relative path. Upload a regular file or save a download to a new file in an existing directory inside the working folder.
+- **Inspect the page.** Open **Developer tools** in the status line for live console messages, errors, network summaries or element inspection. **Send to Pi** puts the last 50 entries shown in the chat. Network summaries include URLs, not response bodies.
+- **Transfer files.** Choose **File transfer** in the **•••** menu. Enter a Playwright selector and a project-relative path. Upload a regular file or save a download to a new file in an existing directory inside the working folder.
 
 ### Test a responsive layout
 
-Drag the divider to change the page's actual viewport. Click the dimensions for mobile, tablet, desktop, custom sizes or rotation. A fixed viewport scales to fit the pane. Choose **Fit pane** to return to automatic sizing. Resizing pauses while you annotate.
+Drag the divider to change the page's actual viewport. Click the dimensions in the status line for mobile, tablet, desktop, custom sizes, rotation or zoom. A fixed viewport scales to fit the pane. Choose **Fit pane** to return to automatic sizing. Resizing pauses while you annotate.
 
 <img src="docs/browser.png" width="800" alt="The Mobile preset shows a 390 by 844 CSS pixel viewport beside the agent's layout review.">
 

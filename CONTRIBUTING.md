@@ -27,7 +27,9 @@ The npm package’s [trusted publisher](https://docs.npmjs.com/trusted-publisher
 
 ## Where to make changes
 
-- `pane.tsx`, `screen.tsx` and `use-browser.ts`: controls, pointer coordinates and frame polling.
+- `pane.tsx` puts the pane together from `navigation.tsx` (tabs, toolbar), `viewport.tsx` (size, zoom), `devtools.tsx`, `comments.tsx`, `files.tsx` and `start.tsx` (empty states).
+- `screen.tsx` and `use-browser.ts`: pointer coordinates, frame polling and takeover.
+- `test/shots.ts`: `npm run shots` pictures the pane, light and dark, into `shots/`. Add `-- --theme <folder>` to load a theme plugin.
 - `access.ts` and `server.ts`: caller authorization and the server-side entry point.
 - `engine.ts` and `browser-page.ts`: profile lifetime, tab isolation, takeover and Playwright actions.
 - `protocol.ts`, `contract.ts` and `worker.ts`: command schemas and agent tools.

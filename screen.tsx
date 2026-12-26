@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+	type KeyboardEvent,
+	type PointerEvent,
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import styles from "./pane.module.css";
 import type { Command, Point, Region, Viewport } from "./protocol.ts";
 
@@ -9,8 +17,22 @@ type ScreenProps = {
 	mode: "annotate" | "inspect" | undefined;
 	human: boolean;
 	action: (command: Command) => void;
+	/** Fits a page this much larger or smaller than its own size to the pane. */
+	zoom: number;
+	onScale: (scale: number) => void;
+	/** Stands over a page with nothing on it. */
+	blank: ReactNode;
 	children: ReactNode;
 };
+
+/** Whether a frame is white all over: an empty tab, unless Pi has written a page of its own into it. */
+function isWhite(image: HTMLImageElement) {
+	const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+	const drawing = canvas.getContext("2d");
+	if (!drawing) return false;
+	drawing.drawImage(image, 0, 0);
+	return drawing.getImageData(0, 0, canvas.width, canvas.height).data.every((value) => value > 250);
+}
 
 // Positions on the wire and in saved annotations are Chromium CSS pixels, not sidebar pixels.
 function point(event: PointerEvent | React.WheelEvent, viewport: Viewport): Point {
@@ -46,24 +68,43 @@ function keyCommand(event: KeyboardEvent): Command | undefined {
 	return { action: "key", key: chord.filter(Boolean).join("+") };
 }
 
-export function Screen({ frame, viewport, pendingSize, mode, human, action, children }: ScreenProps) {
+export function Screen({
+	frame,
+	viewport,
+	pendingSize,
+	mode,
+	human,
+	action,
+	zoom,
+	onScale,
+	blank,
+	children,
+}: ScreenProps) {
 	const stage = useRef<HTMLDivElement>(null);
-	const [height, setHeight] = useState<number>();
+	const [room, setRoom] = useState<Viewport>();
+	const [white, setWhite] = useState(false);
+	// A page of a fixed size shrinks to fit but is never enlarged.
+	const scale = Math.min(
+		Math.max(1, zoom),
+		...(room ? [room.width / viewport.width, room.height / viewport.height] : []),
+	);
+	useEffect(() => onScale(scale), [scale, onScale]);
 	// Container query lengths can resolve to zero while Pi creates the split.
 	useLayoutEffect(() => {
 		const observer = new ResizeObserver(([{ contentRect }]) => {
 			const { width, height } = contentRect;
-			setHeight(height);
-			if (!pendingSize || !width || !height) return;
+			if (!width || !height) return;
+			setRoom({ width, height });
+			if (!pendingSize) return;
 			const clamp = (n: number) => Math.min(4096, Math.max(100, Math.round(n)));
-			pendingSize.current = { width: clamp(width), height: clamp(height) };
+			pendingSize.current = { width: clamp(width / zoom), height: clamp(height / zoom) };
 		});
 		observer.observe(stage.current!);
 		return () => {
 			observer.disconnect();
 			if (pendingSize) pendingSize.current = undefined;
 		};
-	}, [pendingSize]);
+	}, [pendingSize, zoom]);
 	const start = useRef<Point | null>(null);
 	const [selection, setSelection] = useState<Region>();
 	function pointer(event: PointerEvent<HTMLDivElement>, phase: "down" | "move" | "up") {
@@ -94,7 +135,7 @@ export function Screen({ frame, viewport, pendingSize, mode, human, action, chil
 			<div
 				className={styles.screen}
 				style={{
-					width: viewport.width * Math.min(1, (height || viewport.height) / viewport.height),
+					width: viewport.width * scale,
 					maxWidth: "100%",
 					aspectRatio: `${viewport.width}/${viewport.height}`,
 				}}
@@ -136,11 +177,19 @@ export function Screen({ frame, viewport, pendingSize, mode, human, action, chil
 						}
 					}}
 				>
-					<img alt="Browser page" draggable={false} src={`data:image/jpeg;base64,${frame}`} />
+					<img
+						alt="Browser page"
+						draggable={false}
+						src={`data:image/jpeg;base64,${frame}`}
+						onLoad={(e) => {
+							if (blank) setWhite(isWhite(e.currentTarget));
+						}}
+					/>
 				</div>
 				{selection && <div className={styles.region} style={bounds(selection, viewport)} />}
 				{children}
 			</div>
+			{white && blank}
 		</div>
 	);
 }

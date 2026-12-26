@@ -1,0 +1,119 @@
+// Pictures of the pane in a disposable Pi Roam, light and dark, into shots/ (git-ignored):
+//   npm run shots -- [--theme <a theme plugin's folder>] [--name <prefix>]
+import { mkdir } from "node:fs/promises";
+import { createServer } from "node:http";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
+import { TEST_MODEL_PROVIDER, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { chromium, type Page } from "playwright";
+import { localServer, pluginRoot } from "./plugin-root.ts";
+import { session } from "./session.ts";
+
+const { values } = parseArgs({ options: { theme: { type: "string" }, name: { type: "string", default: "pane" } } });
+const out = resolve("shots");
+await mkdir(out, { recursive: true });
+
+const site = createServer((request, response) => {
+	if (request.url === "/missing.png") {
+		response.statusCode = 404;
+		response.end();
+		return;
+	}
+	response.setHeader("Content-Type", "text/html");
+	response.end(`<!doctype html><title>Trail planner</title><meta name="viewport" content="width=device-width">
+		<style>body{margin:0;font:16px/1.5 system-ui;color:#1c2b24;background:#f5f7f2}header{padding:16px 24px;background:#fff;border-bottom:1px solid #dfe5da}
+		main{padding:32px 24px;max-width:720px}h1{font-size:32px;line-height:1.15;margin:0 0 12px}button{padding:10px 18px;border:0;border-radius:8px;background:#2f6b4a;color:#fff;font:inherit}</style>
+		<header><b>Trail planner</b></header><main><h1>Find your next walk</h1><p>Forty marked routes, sorted by how long you have.</p><button id="explore">Explore routes</button></main>
+		<script>console.log("routes loaded: 40");console.warn("map tiles are slow");console.error("Failed to load avatar.png")</script><img src="/missing.png" hidden>`);
+});
+await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
+const address = site.address();
+if (!address || typeof address === "string") throw new Error("The site has no port");
+const url = `http://127.0.0.1:${address.port}/`;
+
+const cleanups: (() => unknown)[] = [];
+const plugins = [await pluginRoot({ after: (done: () => unknown) => cleanups.push(done) })];
+if (values.theme) plugins.push(resolve(values.theme));
+const server = await testServer(
+	{ ...localServer, plugins: [...plugins, TEST_MODEL_PROVIDER], idleMs: 60_000 },
+	context,
+);
+const browser = await chromium.launch({ channel: "chromium" });
+try {
+	const { token, path } = await session(server, url);
+	const origin = `http://127.0.0.1:${server.port}`;
+	const page = await browser.newPage({
+		viewport: { width: 1360, height: 820 },
+		storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: SIGN_IN_STORAGE, value: token }] }] },
+	});
+	page.setDefaultTimeout(10_000);
+	await page.goto(origin + path);
+	await page.getByRole("textbox", { name: "Message", exact: true }).fill("Open the trail planner");
+	await page.getByRole("button", { name: "Send", exact: true }).click();
+	await page.getByText("Navigation complete", { exact: true }).waitFor();
+	await page.getByRole("img", { name: "Browser page" }).waitFor();
+	await shots(page);
+	if (server.errors.length || server.pageErrors.length) console.error(server.errors, server.pageErrors);
+} finally {
+	await browser.close();
+	await server.close(context);
+	site.closeAllConnections();
+	site.close();
+	for (const done of cleanups) await done();
+}
+
+async function shots(page: Page) {
+	async function shoot(name: string) {
+		for (const colorScheme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme });
+			await page.waitForTimeout(500);
+			const wide = await page.evaluate(() => {
+				const pane = document.querySelector("[data-browser-pane]");
+				if (!pane || pane.scrollWidth <= pane.clientWidth) return;
+				const edge = pane.getBoundingClientRect().right;
+				return [...pane.querySelectorAll("*")]
+					.filter((part) => part.getBoundingClientRect().right > edge)
+					.map((part) => part.outerHTML.slice(0, 90));
+			});
+			if (wide) console.error(`${name}: wider than the pane`, wide);
+			await page.screenshot({ path: join(out, `${values.name}-${name}-${colorScheme}.png`) });
+		}
+	}
+	await page.screenshot({ path: join(out, `${values.name}-agent-light.png`) });
+	const button = (name: string) => page.getByRole("button", { name, exact: true });
+	await shoot("page");
+	await button("Developer tools").click();
+	await shoot("console");
+	await button("Developer tools").click();
+	await button("Responsive mode").click();
+	await shoot("viewport");
+	await button("Responsive mode").click();
+	await button("Annotate").click();
+	await page.getByRole("application", { name: "Interactive browser" }).click();
+	await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Make this warmer");
+	await shoot("annotate");
+	await button("Cancel").click();
+	await button("Annotate").click();
+	await button("Responsive mode").click();
+	await button("Desktop 1280 × 800").click();
+	await page.waitForTimeout(400);
+	await shoot("desktop");
+	await button("Fit pane").click();
+	await button("Zoom out").click();
+	await button("Zoom out").click();
+	await button("Responsive mode").click();
+	await button("New tab").click();
+	await page.getByText("Open a page").waitFor();
+	await shoot("start");
+	await button("localhost:3000").click();
+	await page.getByRole("alert").waitFor();
+	await button("Resume").click();
+	await shoot("error");
+	await button("Trail planner").click();
+	await button("More browser actions").click();
+	await page.getByRole("menuitem", { name: "Full screen" }).click();
+	await page.waitForTimeout(400);
+	await button("More browser actions").click();
+	await shoot("fullscreen");
+}

@@ -34,7 +34,7 @@ async function render() {
 	async function run(command: Command): Promise<Reply> {
 		if (command.action === "state")
 			return { state: { ...state, frame: command.since === state.revision ? undefined : state.frame } };
-		commands.push(command);
+		if (command.action !== "diagnostics") commands.push(command);
 		switch (command.action) {
 			case "takeover":
 				state.control = "human";
@@ -81,10 +81,10 @@ async function click(name: string) {
 it("does not take over on hover; forwards scaled clicks, text, keys and scroll before explicit resume", async () => {
 	const { commands, surface, select } = await render();
 	fireEvent.pointerMove(surface, { clientX: 30, clientY: 40 });
-	await page.screen.findByText("Pi is controlling this browser");
+	await page.screen.findByText("Pi is browsing");
 	assert.equal(commands.length, 0);
 	select(50, 90);
-	await page.screen.findByText("You have control · Pi paused");
+	await page.screen.findByText("You have control");
 	assert.equal(commands[0].action, "takeover");
 	assert.equal(page.screen.getByAltText("Browser page").getAttribute("src"), "data:image/jpeg;base64,AA==");
 	fireEvent.pointerMove(surface, { clientX: 75, clientY: 87 });
@@ -160,10 +160,12 @@ it("navigates local sites, rotates a mobile viewport and inspects without clicki
 		assert.ok(commands.some((c) => c.action === "navigate" && c.url === "http://localhost:4000/path")),
 	);
 	await click("Responsive mode");
-	await click("Mobile");
-	await page.screen.findByText("390 × 844");
+	await click("Mobile 390 × 844");
+	const size = await page.screen.findByRole("button", { name: "Responsive mode" });
+	await waitFor(() => assert.match(size.textContent ?? "", /^390 × 844/));
 	await click("Rotate");
-	await page.screen.findByText("844 × 390");
+	await waitFor(() => assert.match(size.textContent ?? "", /^844 × 390/));
+	await click("Responsive mode");
 	await click("Developer tools");
 	await page.screen.findByText("entry: console");
 	await click("Network");
@@ -190,7 +192,8 @@ it("keeps frames and diagnostics tied to their tab when switching", async () => 
 
 it("uses the project path and selector for upload and download", async () => {
 	const { commands } = await render();
-	await click("File transfer");
+	await click("More browser actions");
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "File transfer" }));
 	await page.user.type(page.screen.getByLabelText("Project path"), "files/a.txt");
 	await page.user.type(page.screen.getByLabelText("Selector"), "#file");
 	await click("Transfer");
@@ -216,4 +219,53 @@ it("offers a one-click install then opens the first tab", async () => {
 	await page.screen.findByText("Chromium required");
 	await click("Install Chromium");
 	await page.screen.findByAltText("Browser page");
+});
+
+it("shows live console entries without taking over from Pi, and sends them on request", async () => {
+	const { commands, batches } = await render();
+	await click("Developer tools");
+	await page.screen.findByText("entry: console");
+	assert.deepEqual(commands, []);
+	await page.screen.findByText("Pi is browsing");
+	await click("Send to Pi");
+	await page.screen.findByRole("button", { name: "Sent" });
+	assert.deepEqual(batches[0].notes, []);
+	assert.match(batches[0].message, /entry: console/);
+	assert.match(batches[0].message, /untrusted/);
+});
+
+it("leaves Pi at work while the address is read, and takes over once it is changed", async () => {
+	const { commands } = await render();
+	const address = page.screen.getByLabelText<HTMLInputElement>("Address");
+	assert.equal(address.value, "localhost:3000");
+	await page.user.click(address);
+	assert.equal(address.value, url);
+	assert.deepEqual(commands, []);
+	await page.user.keyboard("example.com");
+	assert.deepEqual(commands, [{ action: "takeover" }]);
+	await page.user.keyboard("{Escape}");
+	assert.equal(address.value, "localhost:3000");
+});
+
+it("comments on the whole view and saves with Enter", async () => {
+	const { commands } = await render();
+	await click("More browser actions");
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Comment on the whole view" }));
+	await page.user.type(await page.screen.findByLabelText("Comment"), "Too busy{Enter}");
+	await page.screen.findByRole("button", { name: "Delete comment 1" });
+	assert.deepEqual(
+		commands.filter((c) => c.action === "annotate"),
+		[{ action: "annotate", x: 0, y: 0, width: 800, height: 400 }],
+	);
+});
+
+it("keeps the address that failed instead of Chromium's error page", async () => {
+	const { state } = await render();
+	const address = page.screen.getByLabelText<HTMLInputElement>("Address");
+	await page.user.click(address);
+	await page.user.keyboard("localhost:4000{Enter}");
+	state.tabs = [{ id: "1", title: "localhost", url: "chrome-error://chromewebdata/" }];
+	await waitFor(() => assert.equal(address.value, "localhost:4000"));
+	state.tabs = [{ id: "1", title: "Example", url }];
+	await waitFor(() => assert.equal(address.value, "localhost:3000"));
 });

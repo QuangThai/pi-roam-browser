@@ -1,6 +1,6 @@
 import { checkValue, defineFacet, type SessionId, Translations, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, type SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CheckRow,
 	ErrorLine,
@@ -109,11 +109,14 @@ function Connected({ session, conversation }: { session: SessionId; conversation
 	async function send(annotations: Annotation[], message: string) {
 		const channel = sender?.can.send;
 		if (!channel) throw new Error("You cannot send to this conversation.");
-		if (!Attacher || upload.kind !== "attach")
-			throw new Error(upload.kind === "none" ? upload.why : "File attachments are not available.");
 		// Recheck the session before sharing captured content. A share may have changed since capture.
 		await run({ action: "state" });
-		const parts = await feedback(annotations, message, upload.attach);
+		let parts: SendPart[] = [message];
+		if (annotations.length) {
+			if (!Attacher || upload.kind !== "attach")
+				throw new Error(upload.kind === "none" ? upload.why : "File attachments are not available.");
+			parts = await feedback(annotations, message, upload.attach);
+		}
 		const result = await submit.run((ctx) => channel.submit({ parts, whenBusy: "steer", requestId: uuidv7() }, ctx));
 		if (result.kind !== "done")
 			throw new Error(result.kind === "failed" ? result.error : "Sending feedback is already in progress.");

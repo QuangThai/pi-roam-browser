@@ -2,6 +2,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { BrowserState, Command, Reply, Viewport } from "./protocol.ts";
 
 export type Run = (command: Command) => Promise<Reply>;
+export type Act = (command: Command, done?: (reply: Reply) => void) => void;
+
+const loads: Command["action"][] = ["new", "navigate", "back", "forward", "reload"];
 
 export function useBrowser(run: Run) {
 	const pane = useRef<HTMLDivElement>(null);
@@ -9,6 +12,7 @@ export function useBrowser(run: Run) {
 	const human = useRef(false);
 	const [installation, setInstallation] = useState<string>();
 	const [installing, setInstalling] = useState(false);
+	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
 	const [connectionError, setConnectionError] = useState("");
 	// Piggyback the latest measurement on the next poll. Layout isn't a user action:
@@ -78,7 +82,7 @@ export function useBrowser(run: Run) {
 	// Keep the initial down/up and subsequent typing in order across the takeover round trip.
 	const queue = useRef(Promise.resolve());
 	const move = useRef<{ command: Command }>(undefined);
-	function act(command: Command, done?: (reply: Reply) => void) {
+	const act: Act = (command, done) => {
 		// Coalesce consecutive moves behind a slow round trip, never across a click or key.
 		const moving = command.action === "mouse" && command.event === "move";
 		if (moving && move.current) {
@@ -97,11 +101,31 @@ export function useBrowser(run: Run) {
 					human.current = true;
 				}
 				if (command.action === "takeover") return;
-				const reply = await run(command);
-				if (command.action === "resume") human.current = false;
-				done?.(reply);
+				const load = loads.includes(command.action);
+				if (load) setLoading(true);
+				// What went wrong with one page says nothing about the next.
+				if (load || command.action === "switch" || command.action === "close") setError("");
+				try {
+					const reply = await run(command);
+					if (command.action === "resume") human.current = false;
+					done?.(reply);
+				} finally {
+					if (load) setLoading(false);
+				}
 			})
 			.catch((reason) => setError(String(reason)));
-	}
-	return { pane, pendingSize, state, installation, installing, install, act, error, setError, connectionError };
+	};
+	return {
+		pane,
+		pendingSize,
+		state,
+		installation,
+		installing,
+		install,
+		act,
+		loading,
+		error,
+		setError,
+		connectionError,
+	};
 }
