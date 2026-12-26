@@ -364,6 +364,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 							{tool === "files" && <Files act={act} onClose={() => open()} />}
 							{dev && tab && (
 								<DevTools
+									debugRevision={state.debugRevision}
 									recorder={
 										<Recorder
 											tab={tab.id}
@@ -461,7 +462,11 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									<Button
 										density="compact"
 										hierarchy="primary"
-										onClick={() => act({ action: "resume" }, () => open())}
+										onClick={() =>
+											act({ action: "resume" }, () => {
+												if (tool !== "debug") open();
+											})
+										}
 									>
 										Resume
 									</Button>

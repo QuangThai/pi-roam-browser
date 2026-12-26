@@ -1,5 +1,9 @@
 # Security
 
+Debug runs a read-only scan on the active page outside takeover. The initial message includes the symptom you enter, aggregate measurements and opaque tab and page identifiers. It excludes raw logs, URLs, screenshots, form values and request bodies. Pi may use other enabled tools to inspect logs, project code and the live page during investigation. Page data can be misleading. Review the message before sending.
+
+Diagnosis and fix modes issue different instructions to Pi. Existing conversation permissions still govern its tools. The checkbox does not change those permissions or create a read-only sandbox. Take over to interrupt browser access. Use the conversation controls to stop other agent work.
+
 Recorder is owner-only and requires takeover. The panel keeps steps in memory. The server compares the tab, URL, viewport, action and target metadata using a signature scoped to the current takeover. The panel receives a short tag and signature. The recorder does not store typed or pasted text. Normal input still goes to the website. Click positions and navigation keys can reveal interaction patterns. Avoid recording sensitive workflows, including on-screen keypads.
 
 Replaying clicks and keys can submit forms, change data or navigate away. Target checks cannot detect every change in page behavior. Review each step and restore the intended starting state before running. Stop prevents subsequent steps. It cannot undo an action already sent to Chromium.

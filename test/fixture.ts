@@ -23,6 +23,11 @@ export async function fixture(t: TestContext, idle?: number) {
 	const engine = start();
 	const server = createServer((req, res) => {
 		requests.push(req.url);
+		if (req.url?.startsWith("/missing-asset")) {
+			res.writeHead(404);
+			res.end("missing");
+			return;
+		}
 		if (req.url?.startsWith("/api?")) {
 			res.setHeader("content-type", "application/json");
 			res.setHeader("set-cookie", "private=hidden-cookie");

@@ -46,6 +46,7 @@ export const parameters = {
 	scroll: { dx: num(), dy: num(), x: opt(num()), y: opt(num()) },
 	evaluate: { script: str({ max: 1_000_000 }) },
 	diagnostics: { panel },
+	debug: { tab: opt(tab.tab), pageId: opt(str({ min: 1, max: 64 })) },
 	inspect: position,
 	upload: file,
 	download: file,
@@ -159,6 +160,7 @@ export const Command = union([
 	obj({ action: lit("scroll"), ...parameters.scroll }),
 	obj({ action: lit("evaluate"), ...parameters.evaluate }),
 	obj({ action: lit("diagnostics"), ...parameters.diagnostics }),
+	obj({ action: lit("debug"), ...parameters.debug }),
 	obj({ action: lit("inspect"), ...parameters.inspect }),
 	obj({ action: lit("upload"), ...parameters.upload }),
 	obj({ action: lit("download"), ...parameters.download }),
@@ -186,7 +188,22 @@ export type AgentActivity = {
 	point?: Point;
 	region?: Region;
 };
+export type DebugReport = {
+	tab: string;
+	pageId: string;
+	viewport: Viewport;
+	ready: boolean;
+	incomplete: boolean;
+	errors: number;
+	failed: number;
+	serverErrors: number;
+	clientErrors: number;
+	brokenImages: number;
+	overflowPx: number;
+	loadMs?: number;
+};
 export type BrowserState = {
+	debugRevision?: number;
 	activity?: AgentActivity;
 	settings?: Preferences;
 	devices?: Device[];

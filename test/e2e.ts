@@ -482,6 +482,19 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 			.getByText(/Only share this diagnostic/)
 			.first()
 			.waitFor();
+		await panel.getByRole("button", { name: "Debug", exact: true }).click();
+		await page.getByRole("button", { name: "Resume", exact: true }).click();
+		await panel.getByText("Initial scan").waitFor();
+		await panel.getByRole("button", { name: "Debug with Pi" }).click();
+		const debug = page.getByRole("dialog", { name: "Debug with Pi" });
+		await debug.getByLabel("Observed behavior").fill("Check for layout regressions");
+		await debug.getByRole("button", { name: "Start diagnosis" }).click();
+		await transcript.getByText("Debug scan received", { exact: true }).waitFor();
+		await panel.getByText("Pi rechecked").waitFor();
+		await transcript
+			.getByText(/Check for layout regressions/)
+			.first()
+			.waitFor();
 		await page.getByRole("button", { name: "Developer tools", exact: true }).click();
 		await more.click();
 		await page.getByRole("menuitem", { name: "Pin tab", exact: true }).click();

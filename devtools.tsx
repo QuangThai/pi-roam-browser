@@ -2,6 +2,7 @@ import { Button } from "@earendil-works/elanor-react";
 import { CloseIcon, DeleteIcon } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { IconAction } from "./controls.tsx";
+import { DebugPanel } from "./debug-panel.tsx";
 import { DiagnosticReview, redact } from "./diagnostic-review.tsx";
 import ui from "./experience.module.css";
 import { Inspector, type Selection } from "./inspector.tsx";
@@ -14,10 +15,13 @@ import { StoragePanel } from "./storage-panel.tsx";
 import { copyText } from "./style-utils.ts";
 import type { Run } from "./use-browser.ts";
 
-export type DevTool = Panel | "elements" | "performance" | "storage" | "recorder";
+export type DevTool = Panel | "elements" | "performance" | "storage" | "recorder" | "debug";
 type Read = { ids?: string[]; requests?: RequestSummary[]; key: string; entries?: string[]; error?: string };
 const fields = ["method", "status", "domain", "type"] as const;
-const tools: DevTool[] = ["console", "network", "errors", "elements", "performance", "storage", "recorder"];
+const tools: DevTool[] = ["console", "network", "errors", "elements", "performance", "storage", "recorder", "debug"];
+function isLog(tool: DevTool): tool is Panel {
+	return tool === "network" || tool === "console" || tool === "errors";
+}
 const nothing: Record<Panel, string> = {
 	console: "No console messages yet.",
 	network: "No requests yet.",
@@ -25,6 +29,7 @@ const nothing: Record<Panel, string> = {
 };
 
 type DevToolsProps = {
+	debugRevision?: number;
 	recorder: React.ReactNode;
 	human: boolean;
 	tool: DevTool;
@@ -69,6 +74,7 @@ function matchesFilter(tool: DevTool, entry: string, filter: string) {
 }
 
 export function DevTools({
+	debugRevision,
 	tool,
 	tab,
 	url,
@@ -122,7 +128,7 @@ export function DevTools({
 		if (done) setSent(text);
 	}
 	async function clear() {
-		if (tool === "elements" || tool === "performance" || tool === "storage" || tool === "recorder") return;
+		if (!isLog(tool)) return;
 		setClearing(true);
 		setNotice("");
 		setSent(undefined);
@@ -149,7 +155,9 @@ export function DevTools({
 					<CloseIcon />
 				</IconAction>
 			</div>
-			{tool === "recorder" ? (
+			{tool === "debug" ? (
+				<DebugPanel key={url} tab={tab} human={human} run={run} revision={debugRevision ?? 0} onSend={onSend} />
+			) : tool === "recorder" ? (
 				human ? (
 					recorder
 				) : (
@@ -331,7 +339,7 @@ function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLEl
 	const key = `${tab}:${tool}`;
 	const load = useEffectEvent((panel: Panel) => run({ action: "diagnostics", panel }));
 	useEffect(() => {
-		if (tool === "elements" || tool === "performance" || tool === "storage" || tool === "recorder" || paused) return;
+		if (!isLog(tool) || paused) return;
 		const panel = tool;
 		let closed = false;
 		let timer: ReturnType<typeof setTimeout>;

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { BrowserContext, chromium, Page } from "playwright";
 import { pageAction } from "./browser-page.ts";
+import { scanPage } from "./debug-scan.ts";
 import { profilePage } from "./performance-profile.ts";
 import { type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
 import { recorderStep } from "./recorder.ts";
@@ -276,6 +277,7 @@ class Project {
 		return {
 			tabs,
 			active: active?.id ?? "",
+			debugRevision: watch ? active?.debugRevision : undefined,
 			settings: watch ? this.saved.settings : undefined,
 			devices: watch ? this.saved.devices : undefined,
 
@@ -297,7 +299,12 @@ class Project {
 		signal?.throwIfAborted();
 		// A newer owner gesture supersedes a pending resume, even during a responsive preview.
 		const poll =
-			!agent && (action === "state" || action === "diagnostics" || action === "clearLogs" || action === "profile");
+			!agent &&
+			(action === "state" ||
+				action === "diagnostics" ||
+				action === "clearLogs" ||
+				action === "profile" ||
+				action === "debug");
 		const library = ["library", "bookmark", "forget", "preferences", "device"].includes(action);
 		const gesture =
 			!agent &&
@@ -503,6 +510,16 @@ class Project {
 		}
 		const tab = group.active;
 		if (!tab) throw new Error("Open a new browser tab first");
+		if (command.action === "debug") {
+			if (command.tab && command.tab !== tab.id) throw new Error("The active tab changed.");
+			const access = this.access;
+			if (access.signal.aborted) throw new Error("Resume browser control before debugging.");
+			const result = await scanPage(tab, command.pageId);
+			if (group.active !== tab || access !== this.access || access.signal.aborted)
+				throw new Error("Tab or control changed during scan.");
+			if (signal) tab.debugRevision++;
+			return { result };
+		}
 		if (
 			(command.action === "capture" || command.action === "elementHTML" || command.action === "clearLogs") &&
 			command.tab !== tab.id

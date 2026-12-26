@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Start a Pi debugging session from Developer tools. Scan for script errors, failed requests, broken images and horizontal overflow. Review the request, optionally ask Pi to fix project code and compare follow-up scans with the original measurements.
+
 - Record up to 100 actions on a browser tab during takeover. Review, reorder or remove steps, replay with target checks and pause for manual input. Copy a JSON summary without typed text.
 
 - Manage site data in Developer tools during takeover. Search local and session storage, edit ordinary values, inspect cookie attributes and confirm individual deletions.

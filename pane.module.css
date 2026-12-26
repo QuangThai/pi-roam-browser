@@ -418,6 +418,21 @@
 	background: color-mix(in srgb, var(--semantic-color-text-information) 20%, transparent);
 	box-shadow: inset 0 2px var(--semantic-color-text-information);
 }
+.debugLine {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 5px var(--gutter);
+	border-bottom: 1px solid var(--line);
+}
+.debugLine code {
+	font: var(--semantic-typography-code-secondary);
+	white-space: nowrap;
+}
+.debugLine code[data-issue="true"] {
+	color: var(--semantic-color-text-negative);
+}
 .steps {
 	counter-reset: step;
 	margin: 0;

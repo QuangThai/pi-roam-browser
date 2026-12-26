@@ -23,6 +23,7 @@ export const BROWSER_SWITCHES = [
 	"scroll",
 	"evaluate",
 	"diagnostics",
+	"debug",
 	"inspect",
 	"upload",
 	"download",

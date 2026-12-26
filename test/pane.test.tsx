@@ -4,6 +4,7 @@ import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-r
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { command } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { comparison, DebugPanel } from "../debug-panel.tsx";
 import { Inspector } from "../inspector.tsx";
 import { RequestInspector } from "../network-inspector.tsx";
 import { BrowserPane } from "../pane.tsx";
@@ -678,6 +679,63 @@ it("filters and pauses diagnostics, sends only the matches, and clears the selec
 	await page.screen.findByText("error: missing icon");
 });
 
+const sampleScan = {
+	tab: "1",
+	pageId: "sample",
+	viewport,
+	ready: true,
+	incomplete: false,
+	failed: 0,
+	errors: 2,
+	clientErrors: 1,
+	serverErrors: 0,
+	brokenImages: 0,
+	overflowPx: 0,
+};
+it("compares only complete debug scans on the same page and viewport", () => {
+	assert.match(
+		comparison(sampleScan, { ...sampleScan, errors: 0, overflowPx: 30 }),
+		/1 improved · 1 worsened · 2 checks/,
+	);
+	assert.match(comparison(sampleScan, { ...sampleScan, incomplete: true }), /Partial history/);
+	assert.match(comparison(sampleScan, { ...sampleScan, pageId: "other" }), /Page changed/);
+	assert.match(comparison(sampleScan, { ...sampleScan, viewport: { ...viewport, width: 390 } }), /Viewport changed/);
+	assert.match(comparison(sampleScan, { ...sampleScan, ready: false }), /loading/);
+});
+it("keeps Debug local until submission and only requests edits when explicitly selected", async () => {
+	stubDialogs();
+	const messages: string[] = [];
+	const calls: Command[] = [];
+	page.render(
+		<DebugPanel
+			tab="1"
+			revision={0}
+			human={false}
+			run={async (command) => {
+				calls.push(command);
+				return { result: { ...sampleScan, errors: command.action === "debug" && command.pageId ? 0 : 2 } };
+			}}
+			onSend={async (text) => {
+				messages.push(text);
+				return true;
+			}}
+		/>,
+	);
+	await page.screen.findByText("Initial scan");
+	await click("Recheck");
+	await page.screen.findByText(/1 improved/);
+	await click("Debug with Pi");
+	await page.screen.findByText(/Diagnose only/);
+	await click("Cancel");
+	assert.equal(messages.length, 0);
+	await click("Debug with Pi");
+	await page.user.click(await page.screen.findByLabelText(/Allow Pi to edit/));
+	await click("Fix and verify");
+	await page.screen.findByText(/Sent to Pi/);
+	assert.match(messages[0], /Apply a minimal fix/);
+	assert.deepEqual(calls.at(-1), { action: "debug", tab: "1", pageId: "sample" });
+});
+
 it("hides editors for protected web storage and partitioned cookies", async () => {
 	const commands: Command[] = [];
 	page.render(
@@ -808,7 +866,7 @@ it("keeps pinned tabs when closing the others", async () => {
 	);
 });
 
-it("keeps the before pictures while the dialog is closed, and refuses them for another page", async () => {
+function stubDialogs() {
 	// jsdom has no modal dialogs. Their Escape and focus are covered end to end.
 	Object.assign(HTMLDialogElement.prototype, {
 		showModal(this: HTMLDialogElement) {
@@ -818,6 +876,9 @@ it("keeps the before pictures while the dialog is closed, and refuses them for a
 			this.open = false;
 		},
 	});
+}
+it("keeps the before pictures while the dialog is closed, and refuses them for another page", async () => {
+	stubDialogs();
 	const commands: Command[] = [];
 	const state = { ...initial };
 	const shot = (name: string, width: number, height: number) => ({

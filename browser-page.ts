@@ -14,6 +14,13 @@ export function diagnostics(page: Page, paused: () => boolean) {
 	const privatePanels: Record<Panel, string[]> = { console: [], errors: [], network: [] };
 	const records: { id: string; request: Request; private: boolean; status: string }[] = [];
 	const requests = new WeakMap<Request, boolean>();
+	// Keep document counters separate from the rolling panels. No private event content is retained.
+	let documentId = 0;
+	const documents = new WeakMap<Request, number>();
+	function counters() {
+		return { errors: 0, failed: 0, clientErrors: 0, serverErrors: 0, incomplete: paused() };
+	}
+	let issues = counters();
 	function record(panel: Panel, value: string) {
 		const entries = (paused() ? privatePanels : panels)[panel];
 		entries.push(value.slice(0, 2048));
@@ -21,22 +28,39 @@ export function diagnostics(page: Page, paused: () => boolean) {
 	}
 	function network(request: Request, status: string) {
 		if (requests.get(request) !== paused()) return;
+		if (!paused() && documents.get(request) === documentId) {
+			if (/^5\d\d$/.test(status)) issues.serverErrors++;
+			else if (/^4\d\d$/.test(status)) issues.clientErrors++;
+			else if (!/^\d{3}$/.test(status)) issues.failed++;
+		}
 		records.push({ id: randomUUID(), request, private: paused(), status });
 		const same = records.filter((r) => r.private === paused());
 		if (same.length > 100) records.splice(records.indexOf(same[0]), 1);
 		record("network", `${request.method()} ${status} ${request.resourceType()} ${safeUrl(request.url())}`);
 	}
 	page.on("request", (request) => {
+		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+			documentId++;
+			issues = counters();
+		}
+		documents.set(request, documentId);
 		requests.set(request, paused());
 	});
 	page.on("response", (response) => network(response.request(), String(response.status())));
 	page.on("requestfailed", (request) => network(request, request.failure()?.errorText ?? "failed"));
 	page.on("console", (message) => {
+		if (!paused() && message.type() === "error") issues.errors++;
 		record("console", `${message.type()}: ${message.text()}`);
 		if (message.type() === "error") record("errors", message.text());
 	});
-	page.on("pageerror", (error) => record("errors", error.stack ?? error.message));
+	page.on("pageerror", (error) => {
+		if (!paused()) issues.errors++;
+		record("errors", error.stack ?? error.message);
+	});
 	return {
+		issues() {
+			return { ...issues };
+		},
 		summary() {
 			const visible = records.filter((r) => !r.private || paused()).slice(-100);
 			return {
@@ -69,6 +93,7 @@ export function diagnostics(page: Page, paused: () => boolean) {
 			privatePanels[panel].length = 0;
 		},
 		clearPrivate() {
+			issues.incomplete = true;
 			for (let i = records.length - 1; i >= 0; i--) if (records[i].private) records.splice(i, 1);
 			for (const entries of Object.values(privatePanels)) entries.length = 0;
 		},

@@ -494,6 +494,42 @@ test("CSS previews stay on the selected DOM node, restore inline priorities and 
 	assert.equal(await check(inline), original);
 });
 
+test("debug measures one document, rechecks fixes and excludes private takeover logs", async (t) => {
+	const { run, human, state, url, evaluate } = await fixture(t);
+	await run({ action: "navigate", url: `${url}?token=secret` });
+	const tab = (await state()).active;
+	await evaluate(`(async()=>{
+		document.body.style.minWidth="2000px";
+		console.error("hidden diagnostic");
+		const img=document.createElement("img");
+		document.body.append(img);
+		await new Promise(resolve=>{img.onerror=()=>resolve();img.src="/missing-asset?private=secret"});
+	})()`);
+	const command = { action: "debug", tab } as const;
+	const scan = (await human(command)).result as import("../protocol.ts").DebugReport;
+	assert.ok(scan.errors >= 1);
+	assert.equal(scan.clientErrors, 1);
+	assert.equal(scan.brokenImages, 1);
+	assert.ok(scan.overflowPx > 0);
+	assert.doesNotMatch(JSON.stringify(scan), /hidden|private|secret|http:/);
+	assert.equal((await state()).debugRevision, 0);
+	await assert.rejects(run({ ...command, tab: "other" }), /tab changed/);
+	const check = { ...command, pageId: scan.pageId };
+	await run({ action: "reload" });
+	const after = (await run(check)).result as typeof scan;
+	assert.equal(after.clientErrors + after.errors + after.brokenImages + after.overflowPx, 0);
+	assert.equal((await state()).debugRevision, 1);
+	await human({ action: "evaluate", script: 'console.error("private")' });
+	await assert.rejects(run(check), /human control/);
+	await assert.rejects(human(check), /Resume/);
+	await human({ action: "resume" });
+	const resumed = (await run(check)).result as typeof scan;
+	assert.equal(resumed.errors, 0);
+	assert.equal(resumed.incomplete, true);
+	await run({ action: "navigate", url });
+	await assert.rejects(run(check), /page changed/);
+});
+
 test("recorder validates the active tab, page, input and click target before replay", async (t) => {
 	const { run, state, human, url } = await fixture(t);
 	await run({ action: "navigate", url: `${url}?private=secret` });

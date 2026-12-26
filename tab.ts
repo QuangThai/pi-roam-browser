@@ -107,6 +107,7 @@ export class Tab {
 	timer?: NodeJS.Timeout;
 	frame?: string;
 	revision = 0;
+	debugRevision = 0;
 	fitPane = true;
 	measuredSize?: Viewport;
 	scroll?: Point;
