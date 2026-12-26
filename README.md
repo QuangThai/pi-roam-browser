@@ -67,6 +67,14 @@ Pi's browser tools open the pane without moving focus out of chat. You can also 
 4. The runner waits up to five seconds for each condition. Ambiguous selectors fail immediately. For manual input, complete the action on the page and choose **Continue**. **Stop** cancels subsequent steps. A failed test reports its first failing step, reason and duration, then the suite continues with the next test.
 5. **Copy report** exports JSON. **Analyze failures** opens an editable failure report for Pi. **Copy Playwright** copies a saved test as TypeScript using `playwright/test`. Save the code in a Playwright project as a `.spec.ts` file. Run manual steps in headed mode. The exported test uses its own browser context and may require sign-in.
 
+### Test multiple viewport sizes
+
+In **Recorder → Test suite**, choose saved tests and click **Run selected**. Leave all sizes unselected to use the current viewport. Choose **Phone + tablet + desktop** for a quick comparison or select up to four distinct sizes, including saved devices up to four megapixels each. Each size represents Chromium CSS pixels. Device names describe dimensions only. User agent, touch input and browser engine stay unchanged.
+
+Check the total run count before confirming. Tests run sequentially in the same tab and repeat their actions for every size, sharing cookies and site state. The original viewport is restored after completion or Stop. The page remains at the last test's destination. Scroll coordinates may need adjustment on smaller layouts.
+
+For selected sizes, successful workflows also measure horizontal overflow at the end. Enable **Fail on horizontal overflow** to turn that warning into a failure. Select a size in the results to filter rows and select it again to see all runs. **Copy report** and **Analyze failures** include the size for each run across the entire suite.
+
 ### Site data and diagnostics
 
 - **Manage site data.** Choose **Take over**, then **Developer tools > Storage**. **Local** shows localStorage for the current origin. **Session** shows sessionStorage for the current tab and origin. Filter by key, refresh the list or page through 50 results at a time. Choose **Add key** to create a string or **Edit** to load and change an ordinary value. Protected and oversized values stay hidden. Changes save immediately without reloading. Some sites only read stored values on their next load.

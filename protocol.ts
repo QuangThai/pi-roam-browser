@@ -137,7 +137,15 @@ export type Workflow = Static<typeof Workflow>;
 export type RecordedTarget = { signature: string; tag: string; route?: string; selector?: string };
 export const Command = union([
 	obj({ action: lit("workflows"), ...tab, save: opt(Workflow), remove: opt(workflowName) }),
-	obj({ action: lit("testStep"), ...tab, start: route, step: opt(workflowStep) }),
+	obj({ action: lit("testViewport"), ...tab, id: tab.tab, device: opt(Device) }),
+	obj({
+		action: lit("testStep"),
+		...tab,
+		start: route,
+		step: opt(workflowStep),
+		runId: opt(tab.tab),
+		checkOverflow: opt(bool()),
+	}),
 	obj({
 		action: lit("recorder"),
 		...tab,

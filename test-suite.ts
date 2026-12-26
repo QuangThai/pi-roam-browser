@@ -1,4 +1,5 @@
-import type { RecordedTarget, RecorderInput, Workflow, WorkflowStep } from "./protocol.ts";
+import { uuidv7 } from "@earendil-works/pi-roam/v1";
+import type { Device, RecordedTarget, RecorderInput, Workflow, WorkflowStep } from "./protocol.ts";
 import type { Run } from "./use-browser.ts";
 
 export type Capture = { input?: RecorderInput; target?: RecordedTarget };
@@ -21,6 +22,8 @@ export function fromRecording(url: string, steps: Capture[]): Workflow {
 	};
 }
 export type TestResult = {
+	device?: Device;
+	overflow?: number;
 	name: string;
 	passed: boolean;
 	step: number;
@@ -37,43 +40,75 @@ export async function runTests(
 	progress: (name: string, step: number) => void,
 	manual: () => Promise<void>,
 	report: (result: TestResult) => void,
+	devices: Device[] = [],
+	failOverflow = false,
 ) {
-	for (const test of tests) {
-		const started = performance.now();
-		let number = 0;
-		let reason: string | undefined;
-		try {
-			for (const step of [undefined, ...test.steps]) {
-				signal.throwIfAborted();
-				progress(test.name, number);
-				if (step?.kind === "manual") await manual();
-				else {
-					const deadline = performance.now() + 5000;
-					for (;;) {
-						signal.throwIfAborted();
-						const reply = await run({ action: "testStep", tab, start: test.start, step });
-						if (!reply.waiting) break;
-						if (performance.now() >= deadline) throw new Error(reply.waiting);
-						await new Promise((resolve) => setTimeout(resolve, 180));
-					}
-					if (step && ["click", "key", "scroll"].includes(step.kind))
-						await new Promise((resolve) => setTimeout(resolve, 150));
-				}
-				number++;
-			}
-		} catch (error) {
+	if (!devices.length) return runAtSize();
+	if (devices.length > 4) throw new Error("Choose up to four sizes.");
+	const id = uuidv7();
+	try {
+		for (const device of devices) {
 			if (signal.aborted) return;
-			reason = String(error).split("\n")[0].slice(0, 256);
+			await run({ action: "testViewport", tab, id, device });
+			await runAtSize(device, id);
 		}
-		if (signal.aborted) return;
-		report({
-			name: test.name,
-			passed: !reason,
-			step: reason ? number : test.steps.length,
-			kind: reason ? (test.steps[number - 1]?.kind ?? "navigation") : undefined,
-			duration: Math.round(performance.now() - started),
-			reason,
-		});
+	} finally {
+		await run({ action: "testViewport", tab, id });
+	}
+	async function runAtSize(device?: Device, runId?: string) {
+		for (const test of tests) {
+			const started = performance.now();
+			let number = 0;
+			let reason: string | undefined;
+			let overflow: number | undefined;
+			try {
+				for (const step of [undefined, ...test.steps]) {
+					signal.throwIfAborted();
+					progress(
+						device ? `${device.name} (${device.width} × ${device.height}) · ${test.name}` : test.name,
+						number,
+					);
+					if (step?.kind === "manual") await manual();
+					else {
+						const deadline = performance.now() + 5000;
+						for (;;) {
+							signal.throwIfAborted();
+							const reply = await run({ action: "testStep", tab, start: test.start, step, runId });
+							if (!reply.waiting) break;
+							if (performance.now() >= deadline) throw new Error(reply.waiting);
+							await new Promise((resolve) => setTimeout(resolve, 180));
+						}
+						if (step && ["click", "key", "scroll"].includes(step.kind))
+							await new Promise((resolve) => setTimeout(resolve, 150));
+					}
+					number++;
+				}
+				if (device && !signal.aborted) {
+					const { result } = await run({ action: "testStep", tab, runId, start: test.start, checkOverflow: true });
+					if (typeof result !== "number") throw new Error("Layout measurement unavailable.");
+					overflow = result;
+					if (failOverflow && overflow > 0) reason = `Horizontal overflow: ${overflow} px`;
+				}
+			} catch (error) {
+				if (signal.aborted) return;
+				reason = String(error).split("\n")[0].slice(0, 256);
+			}
+			if (signal.aborted) return;
+			report({
+				device,
+				overflow,
+				name: test.name,
+				passed: !reason,
+				step: reason ? Math.min(number, test.steps.length) : test.steps.length,
+				kind: reason
+					? number > test.steps.length
+						? "layout"
+						: (test.steps[number - 1]?.kind ?? "navigation")
+					: undefined,
+				duration: Math.round(performance.now() - started),
+				reason,
+			});
+		}
 	}
 }
 

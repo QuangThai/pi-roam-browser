@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Run saved tests across up to four Chromium viewport sizes. Filter results by size, optionally fail on horizontal overflow and restore the original viewport after the run.
+
 - Save Recorder workflows per project, edit CSS targets, add assertions and run selected tests with automatic waits. Review failures with Pi or copy a Playwright test. The test library and editor share a responsive dialog.
 
 - Start a Pi debugging session from Developer tools. Scan for script errors, failed requests, broken images and horizontal overflow. Review the request, optionally ask Pi to fix project code and compare follow-up scans with the original measurements.

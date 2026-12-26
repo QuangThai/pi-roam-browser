@@ -110,6 +110,13 @@ export class Tab {
 	debugRevision = 0;
 	fitPane = true;
 	measuredSize?: Viewport;
+	testView?: { id: string; original: Viewport; size: Viewport };
+	async restoreTestView() {
+		const view = this.testView;
+		if (!view) return;
+		await this.resize(view.original);
+		this.testView = undefined;
+	}
 	scroll?: Point;
 	title: string;
 	private nextTitle = 0;
@@ -194,7 +201,9 @@ export class Tab {
 	}
 
 	save(active: boolean): SavedTab {
-		const viewport = this.fitPane ? undefined : (this.measuredSize ?? this.page.viewportSize() ?? undefined);
+		const viewport = this.fitPane
+			? undefined
+			: (this.testView?.original ?? this.measuredSize ?? this.page.viewportSize() ?? undefined);
 		return {
 			id: this.id,
 			pinned: this.pinned || undefined,

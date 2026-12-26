@@ -6,6 +6,76 @@ import { SavedTabs } from "../saved-tabs.ts";
 import { fromRecording, playwrightSource, runTests, type TestResult } from "../test-suite.ts";
 import { fixture } from "./fixture.ts";
 
+test("runs workflows at multiple sizes, detects mobile overflow and restores the active viewport", async (t) => {
+	const { run, human, state, url } = await fixture(t);
+	await run({ action: "navigate", url });
+	const { active: tab, viewport, fitPane } = await state();
+	const sizes = [
+		{ name: "Phone", width: 375, height: 720 },
+		{ name: "Wide", width: 1000, height: 800 },
+	];
+	const command = { action: "testViewport", id: "example", tab, device: sizes[0] } as const;
+	await assert.rejects(run(command), /owner/);
+	await assert.rejects(human(command), /Take over/);
+	await human({ action: "takeover" });
+	const results: TestResult[] = [];
+	const flow: Workflow = { name: "Layout", start: url, steps: [{ kind: "visible", selector: "#button" }] };
+	await runTests(
+		[flow],
+		tab,
+		async (c) => {
+			const result = await human(c);
+			if (c.action === "testStep" && !c.step && !c.checkOverflow)
+				await human({ action: "evaluate", script: "document.body.style.minWidth='640px'" });
+			return result;
+		},
+		new AbortController().signal,
+		() => {},
+		async () => {},
+		(r) => results.push(r),
+		sizes,
+		true,
+	);
+	assert.deepEqual(
+		results.map((r) => [r.device?.width, r.passed]),
+		[
+			[375, false],
+			[1000, true],
+		],
+	);
+	assert.equal(results[0].kind, "layout");
+	assert.ok(results[0].overflow! > 0);
+	assert.deepEqual((await state()).viewport, viewport);
+	assert.equal((await state()).fitPane, fitPane);
+	await human(command);
+	await assert.rejects(human({ ...command, id: "other" }), /already active/);
+	await human({ action: "resume" });
+	assert.deepEqual((await state()).viewport, viewport);
+});
+
+test("stop during manual input releases the temporary size and skips later devices", async () => {
+	const stop = new AbortController();
+	const events: string[] = [];
+	const sizes = [
+		{ name: "Mobile", width: 390, height: 844 },
+		{ name: "Tablet", width: 768, height: 1024 },
+	];
+	await runTests(
+		[{ name: "Form", start: "https://example.org/", steps: [{ kind: "manual" }] }],
+		"1",
+		async (command) => {
+			if (command.action === "testViewport") events.push(command.device?.name ?? "restore");
+			return {};
+		},
+		stop.signal,
+		() => {},
+		async () => stop.abort(),
+		() => assert.fail("Aborted run reported a result"),
+		sizes,
+	);
+	assert.deepEqual(events, ["Mobile", "restore"]);
+});
+
 test("saved workflows survive restart, re-find a moved control and keep private input out of exports", async (t) => {
 	const { run, human, state, url, root } = await fixture(t);
 	await run({ action: "navigate", url: `${url}?token=private#secret` });

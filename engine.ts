@@ -317,15 +317,46 @@ class Project {
 			action !== "storage" &&
 			action !== "recorder" &&
 			action !== "workflows" &&
+			action !== "testViewport" &&
 			action !== "testStep";
 		const version = gesture ? ++this.controlVersion : this.controlVersion;
 		if (this.measuring) await this.measuring.catch(() => {});
+		if (action === "testViewport") {
+			const group = this.groups.get(conversation);
+			const tab = group?.tabs.find((t) => t.id === command.tab);
+			if (!command.device) {
+				if (tab instanceof Tab && tab.testView?.id === command.id) await tab.restoreTestView();
+				return {};
+			}
+			if (!(tab instanceof Tab) || group?.active !== tab || !this.access.signal.aborted)
+				throw new Error("Take over the selected test tab first.");
+			if (tab.testView && tab.testView.id !== command.id) throw new Error("A test run is already active.");
+			const { width, height } = command.device;
+			if (width * height > 4000000) throw new Error("Choose a viewport up to 4 megapixels.");
+			this.touch();
+			tab.testView = {
+				id: command.id,
+				original: tab.testView?.original ?? tab.page.viewportSize()!,
+				size: { width, height },
+			};
+			await tab.resize({ width, height });
+			return {};
+		}
 		if (action === "recorder" || action === "workflows" || action === "testStep") {
 			const group = this.groups.get(conversation);
 			const tab = group?.active;
 			const access = this.access;
 			if (!tab || !access.signal.aborted) throw new Error("Take over before using the recorder.");
 			const check = () => {
+				if (action === "testStep") {
+					const size = tab.page.viewportSize();
+					const test = tab.testView;
+					if (
+						command.runId !== test?.id ||
+						(test && (test.size.width !== size?.width || test.size.height !== size?.height))
+					)
+						throw new Error("Test viewport changed.");
+				}
 				if (group?.active !== tab || tab.id !== command.tab || access !== this.access)
 					throw new Error("Tab or control changed.");
 			};
@@ -338,6 +369,14 @@ class Project {
 			}
 			if (action === "testStep") {
 				this.touch();
+				if (command.checkOverflow) {
+					const overflow = await tab.page.evaluate(() =>
+						Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+					);
+					check();
+					if (!Number.isSafeInteger(overflow)) throw new Error("Layout measurement unavailable.");
+					return { result: overflow };
+				}
 				return testStep(tab.page, command.start, command.step, check);
 			}
 			return recorderStep(tab.page, access, tab.id, command.input, command.replay, check, command.suggest);
@@ -402,6 +441,7 @@ class Project {
 				const tabs = [...this.groups.values()].flatMap((group) => group.tabs).filter((tab) => tab instanceof Tab);
 				await Promise.all(
 					tabs.map(async (tab) => {
+						await tab.restoreTestView();
 						await tab.editor.release();
 						await tab.page.evaluate(() => performance.clearResourceTimings()).catch(() => {});
 					}),
@@ -473,7 +513,7 @@ class Project {
 
 	private async act(group: Group, command: Command, folder: string, signal?: AbortSignal): Promise<Reply> {
 		if (command.action === "state") {
-			if (group.active?.fitPane && command.pane) await group.active.resize(command.pane);
+			if (group.active?.fitPane && !group.active.testView && command.pane) await group.active.resize(command.pane);
 			void group.active?.load();
 			return { state: await this.state(group, command.since, true) };
 		}

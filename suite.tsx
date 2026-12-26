@@ -1,6 +1,7 @@
 import { CloseIcon } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Workflow, WorkflowStep } from "./protocol.ts";
+import type { Device, Workflow, WorkflowStep } from "./protocol.ts";
+import { presetSizes } from "./responsive.tsx";
 import { copyText } from "./style-utils.ts";
 import s from "./suite.module.css";
 import { type Capture, fromRecording, playwrightSource, runTests, type TestResult } from "./test-suite.ts";
@@ -18,6 +19,7 @@ const labels = {
 	scroll: "Scroll",
 };
 type Props = {
+	devices: Device[];
 	tab: string;
 	url: string;
 	run: Run;
@@ -28,7 +30,13 @@ type Props = {
 };
 type Screen = "edit" | "confirm" | "running" | "report" | "delete" | "analysis" | "discard";
 
-export function Suite({ tab, url, run, recording, close, onSend, waitForInput }: Props) {
+export function Suite({ tab, url, run, recording, close, onSend, waitForInput, devices }: Props) {
+	const [sizes, setSizes] = useState<Device[]>([]);
+	const [strict, setStrict] = useState(false);
+	const [filterSize, filter] = useState<Device>();
+	const options = [...presetSizes, ...devices].filter(
+		(d, i, all) => all.findIndex((o) => o.width === d.width && o.height === d.height) === i,
+	);
 	const dialog = useRef<HTMLDialogElement>(null);
 	const controller = useRef<AbortController | null>(null);
 	const resume = useRef<(() => void) | null>(null);
@@ -50,6 +58,7 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput }:
 	const running = screen === "running";
 	const dirty = original ? JSON.stringify(draft) !== JSON.stringify(original) : !!draft.name || draft.steps.length > 0;
 	const queue = tests.filter((t) => selected.includes(t.name));
+	const total = queue.length * Math.max(1, sizes.length);
 	const failures = results.filter((r) => !r.passed);
 	function change(workflow?: Workflow, source: Capture[] = []) {
 		browse(false);
@@ -76,7 +85,7 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput }:
 		controller.current?.abort();
 		resume.current?.();
 		markStopped(true);
-		view("report");
+		update("Stopping after the current action…");
 	}
 	function exit() {
 		if (busy) return;
@@ -156,29 +165,38 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput }:
 		const active = new AbortController();
 		controller.current = active;
 		markStopped(false);
+		filter(undefined);
 		report([]);
 		notify("");
 		fail("");
 		view("running");
-		await waitForInput();
-		await runTests(
-			queue,
-			tab,
-			run,
-			active.signal,
-			(name, i) => update(`${name} · ${i ? `Step ${i}` : "Opening page"}`),
-			() =>
-				new Promise<void>((done) => {
-					resume.current = () => {
-						resume.current = null;
-						pause(false);
-						done();
-					};
-					pause(true);
-				}),
-			(item) => report((rows) => [...rows, item]),
-		);
-		if (!active.signal.aborted) view("report");
+		try {
+			await waitForInput();
+			await runTests(
+				queue,
+				tab,
+				run,
+				active.signal,
+				(name, i) => update(`${name} · ${i ? `Step ${i}` : "Opening page"}`),
+				() =>
+					new Promise<void>((done) => {
+						resume.current = () => {
+							resume.current = null;
+							pause(false);
+							done();
+						};
+						pause(true);
+					}),
+				(item) => report((rows) => [...rows, item]),
+				sizes,
+				strict,
+			);
+		} catch (reason) {
+			fail(String(reason));
+			markStopped(true);
+		} finally {
+			view("report");
+		}
 	}
 	const editable = screen === "edit" && !busy;
 	return (
@@ -253,7 +271,11 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput }:
 							<p>Save a test to run it here.</p>
 						)}
 						{tests.map((t) => (
-							<div className={s.row} key={t.name} data-active={original === t}>
+							<div
+								className={s.row}
+								key={t.name}
+								data-active={screen === "edit" ? original === t : selected.includes(t.name)}
+							>
 								<input
 									type="checkbox"
 									aria-label={`Include ${t.name}`}
@@ -398,10 +420,64 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput }:
 							<strong>Delete “{original?.name}” from this project?</strong>
 						) : screen === "confirm" ? (
 							<>
-								<strong>Run {queue.length} selected tests?</strong>
+								<strong>
+									Run {queue.length} selected {queue.length === 1 ? "test" : "tests"}?
+								</strong>
 								<p>
-									Each test opens its start URL in this tab. Unsaved input can be lost. Clicks and keys can
-									change site data.
+									Each run opens the start page in this tab. Runs share sign-in and site data. Actions repeat
+									at every size and can change real data.
+								</p>
+								<div className={s.heading}>
+									<strong>Viewport sizes</strong>
+									<span>{sizes.length ? `${sizes.length} / 4` : "Current size"}</span>
+									<button
+										type="button"
+										onClick={() =>
+											setSizes(
+												sizes.length
+													? []
+													: presetSizes.filter((d) => ["Mobile", "Tablet", "Desktop"].includes(d.name)),
+											)
+										}
+									>
+										{sizes.length ? "Use current" : "Phone + tablet + desktop"}
+									</button>
+								</div>
+								<div className={s.sizes}>
+									{options.map((device) => {
+										const { width, height, name } = device;
+										const selected = sizes.some((d) => d.width === width && d.height === height);
+										return (
+											<button
+												type="button"
+												key={`${width}x${height}`}
+												aria-pressed={selected}
+												disabled={(!selected && sizes.length >= 4) || width * height > 4000000}
+												onClick={() =>
+													setSizes(
+														selected
+															? sizes.filter((d) => d.width !== width || d.height !== height)
+															: [...sizes, device],
+													)
+												}
+											>
+												<b>{name}</b>
+												<small>
+													{width} × {height}
+												</small>
+											</button>
+										);
+									})}
+								</div>
+								{sizes.length > 0 && (
+									<label className={s.all}>
+										<input type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} />{" "}
+										Fail on horizontal overflow at the end of each test
+									</label>
+								)}
+								<p>
+									{total} {total === 1 ? "run" : "runs"} · Chromium viewport only. The original size is
+									restored after testing.
 								</p>
 								{queue.map((t) => (
 									<details key={t.name}>
@@ -430,22 +506,59 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput }:
 								<strong>{running ? progress : stopped ? "Run stopped" : "Test results"}</strong>
 								<p>
 									{results.length - failures.length} passed · {failures.length} failed ·{" "}
-									{queue.length - results.length} remaining
+									{total - results.length} remaining
 								</p>
-								{results.map((r) => (
-									<div className={s.result} key={r.name}>
-										<b data-pass={r.passed}>{r.passed ? "Pass" : "Fail"}</b>
-										<div>
-											{r.name}
-											<small>
-												{r.passed
-													? `${r.step} steps`
-													: `${r.step ? `Step ${r.step}` : "Start"} · ${r.kind} · ${r.reason}`}
-											</small>
+								{sizes.length > 1 && (
+									<fieldset className={s.sizes} aria-label="Filter results by viewport">
+										{sizes.map((size) => {
+											const rows = results.filter((r) => r.device === size);
+											const failed = rows.filter((r) => !r.passed).length;
+											return (
+												<button
+													type="button"
+													key={`${size.width}x${size.height}`}
+													aria-pressed={filterSize === size}
+													onClick={() => filter(filterSize === size ? undefined : size)}
+												>
+													<b>{size.name}</b>
+													<small>
+														{size.width} × {size.height}
+													</small>
+													<small data-failed={failed > 0}>
+														{rows.length - failed} passed · {failed} failed
+													</small>
+												</button>
+											);
+										})}
+									</fieldset>
+								)}
+								{results
+									.filter((r) => !filterSize || r.device === filterSize)
+									.map((r) => (
+										<div className={s.result} key={JSON.stringify([r.name, r.device])}>
+											<b data-pass={r.passed}>{r.passed ? "Pass" : "Fail"}</b>
+											<div>
+												{r.name}
+												{r.device && (
+													<small>
+														{r.device.name} · {r.device.width} × {r.device.height}
+														{r.overflow !== undefined &&
+															r.overflow > 0 &&
+															r.passed &&
+															` · Overflow ${r.overflow} px`}
+													</small>
+												)}
+												<small>
+													{r.passed
+														? `${r.step} steps`
+														: r.kind === "layout"
+															? r.reason
+															: `${r.step ? `Step ${r.step}` : "Start"} · ${r.kind} · ${r.reason}`}
+												</small>
+											</div>
+											<small>{r.duration} ms</small>
 										</div>
-										<small>{r.duration} ms</small>
-									</div>
-								))}
+									))}
 							</>
 						)}
 					</section>

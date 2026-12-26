@@ -1,7 +1,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import styles from "./pane.module.css";
-import type { Command, RecordedTarget, RecorderInput } from "./protocol.ts";
+import type { Command, Device, RecordedTarget, RecorderInput } from "./protocol.ts";
 import { copyText } from "./style-utils.ts";
 import { Suite } from "./suite.tsx";
 import type { Act, Run } from "./use-browser.ts";
@@ -9,6 +9,7 @@ import type { Act, Run } from "./use-browser.ts";
 type Step = { id: number; input?: RecorderInput; target?: RecordedTarget; failed?: boolean };
 type Mode = "idle" | "recording" | "confirm" | "playing" | "manual";
 type Props = {
+	devices: Device[];
 	url: string;
 	onSend: (text: string) => Promise<boolean>;
 	tab: string;
@@ -24,7 +25,7 @@ function description({ input, target, failed }: Step) {
 	if (input.kind === "scroll") return `Scroll ${Math.round(input.dx)}, ${Math.round(input.dy)} px · ${name}`;
 	return `Click ${name} · ${input.x}, ${input.y}`;
 }
-export function Recorder({ tab, act, run, listener, waitForInput, url, onSend }: Props) {
+export function Recorder({ tab, act, run, listener, waitForInput, url, onSend, devices }: Props) {
 	const [suite, openSuite] = useState(false);
 	const [steps, setSteps] = useState<Step[]>([]);
 	const [mode, setMode] = useState<Mode>("idle");
@@ -156,7 +157,7 @@ export function Recorder({ tab, act, run, listener, waitForInput, url, onSend }:
 	if (suite)
 		return (
 			<Suite
-				{...{ tab, url, run, onSend, waitForInput }}
+				{...{ tab, url, run, onSend, waitForInput, devices }}
 				recording={ready ? steps : []}
 				close={() => openSuite(false)}
 			/>

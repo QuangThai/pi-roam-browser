@@ -507,6 +507,25 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await suite.getByRole("button", { name: "Send to Pi" }).click();
 		await transcript.getByText("Failure report received", { exact: true }).waitFor();
 		await suite.getByRole("button", { name: "Back to tests" }).click();
+		await suite.getByLabel("Include Missing heading").uncheck();
+		await suite.getByRole("button", { name: "Run selected (1)" }).click();
+		await suite.getByRole("button", { name: "Phone + tablet + desktop" }).click();
+		await suite.getByText(/3 runs/).waitFor();
+		await suite.getByLabel(/Fail on horizontal overflow/).check();
+		if (process.env.SUITE_SHOT) await suite.screenshot({ path: `${process.env.SUITE_SHOT}.sizes.png` });
+		await suite.evaluate((el) => {
+			el.style.width = "360px";
+		});
+		assert.ok(await suite.locator("section").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+		await suite.evaluate((el) => el.style.removeProperty("width"));
+		await suite.getByRole("button", { name: "Run tests" }).click();
+		await suite.getByText(/3 passed · 0 failed/).waitFor({ timeout: 30000 });
+		await suite.getByText(/Mobile · 390 × 844/).waitFor();
+		await suite.getByRole("button", { name: /Mobile 390/ }).click();
+		assert.equal(await suite.getByText("Pass", { exact: true }).count(), 1);
+		await suite.getByRole("button", { name: "Copy report" }).click();
+		await page.waitForFunction(() => document.body.dataset.copied?.includes('"Desktop"'));
+		await suite.getByRole("button", { name: "Back to tests" }).click();
 		await suite.getByRole("button", { name: "Close test suite" }).click();
 		await page.getByRole("button", { name: "Network", exact: true }).click();
 		await page.locator("pre button").first().click();

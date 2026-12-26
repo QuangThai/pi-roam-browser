@@ -277,6 +277,33 @@
 	min-height: 14rem;
 	resize: vertical;
 }
+.sizes {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	gap: 0.5rem;
+}
+.suite .sizes button {
+	text-align: left;
+	padding: 0.5rem 0.75rem;
+	overflow-wrap: anywhere;
+}
+.suite .sizes button[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-information);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+.sizes small {
+	font-variant-numeric: tabular-nums;
+}
+fieldset.sizes {
+	margin: 0 0 1rem;
+	border: 0;
+	padding: 0;
+	min-width: 0;
+}
+.sizes small[data-failed="true"] {
+	color: var(--semantic-color-text-negative);
+}
 .manual {
 	padding: 0.75rem;
 	flex-wrap: wrap;
