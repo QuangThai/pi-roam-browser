@@ -494,6 +494,36 @@ test("CSS previews stay on the selected DOM node, restore inline priorities and 
 	assert.equal(await check(inline), original);
 });
 
+test("performance snapshots and recordings are numeric, scoped to the active tab and owner-only", async (t) => {
+	const { state, human, run, url, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	const { active: tab, control } = await state();
+	const snapshot = { action: "profile", tab, record: false } as const;
+	await assert.rejects(run(snapshot), /owner/);
+	await assert.rejects(human({ ...snapshot, tab: "stale" }), /loaded page/);
+	await evaluate("fetch('/api?private=hidden').then(r=>r.text())");
+	await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(1))))");
+	const profile = (await human(snapshot)).profile!;
+	assert.ok(profile.elements > 3);
+	assert.ok(profile.resources >= 1);
+	assert.ok(profile.ttfbMs !== undefined);
+	assert.equal(profile.recording, undefined);
+	assert.doesNotMatch(JSON.stringify(profile), /hidden|private|http/);
+	await evaluate("setTimeout(()=>{const end=performance.now()+150;while(performance.now()<end){}},500)");
+	const recording = human({ ...snapshot, record: true });
+	await delay(100);
+	await assert.rejects(human(snapshot), /already running/);
+	const result = (await recording).profile!;
+	assert.ok(result.fcpMs !== undefined);
+	assert.ok(result.lcpMs !== undefined);
+	assert.ok(result.cls !== undefined);
+	assert.equal(result.recording?.framesPerSecond.length, 5);
+	assert.ok(result.recording!.framesPerSecond.some((n) => n > 0));
+	assert.ok(result.recording!.longTasks! >= 1);
+	assert.ok(result.recording!.blockingMs! >= 90);
+	assert.equal((await state()).control, control);
+});
+
 test("request details mask secrets, require the owner and expire on resume", async (t) => {
 	const { state, human, run, url } = await fixture(t);
 	await run({ action: "navigate", url });

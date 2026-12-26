@@ -363,6 +363,61 @@
 .space {
 	flex: 1;
 }
+.profile {
+	max-height: 18rem;
+	min-height: 90px;
+	padding: 8px var(--gutter);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.profile strong {
+	font: var(--semantic-typography-ui-label);
+}
+.profile small,
+.profileMetrics dt {
+	color: var(--muted);
+	font: var(--meta);
+}
+.profileMetrics {
+	margin: 4px 0 10px;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+	column-gap: 18px;
+}
+.profileMetrics div {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 6px;
+	border-bottom: 1px solid var(--line);
+	padding: 4px 0;
+}
+.profileMetrics dd {
+	font: var(--semantic-typography-code-secondary);
+	margin: 0;
+	white-space: nowrap;
+}
+.profile ol {
+	display: flex;
+	gap: 4px;
+	padding: 0;
+	margin: 6px 0;
+	list-style: none;
+}
+.profile li {
+	position: relative;
+	flex: 1;
+	text-align: center;
+	font: var(--semantic-typography-code-secondary);
+	line-height: 48px;
+	background: var(--semantic-color-background-fill-secondary);
+}
+.profile li span {
+	position: absolute;
+	inset: auto 0 0;
+	background: color-mix(in srgb, var(--semantic-color-text-information) 20%, transparent);
+	box-shadow: inset 0 2px var(--semantic-color-text-information);
+}
 .entries {
 	height: 160px;
 	overflow: auto;

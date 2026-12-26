@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Take a performance snapshot or record five seconds of frame counts, frame gaps and long tasks in Developer tools. Copy the numeric profile or review it with Pi.
+
 - Filter Network by method, status, host and resource type. Compare request timings in a waterfall, search structured payloads and responses, copy masked JSON or a cURL template, and review timings before asking Pi to analyze slow or failed requests.
 
 - Inspect the CSS box model, filter computed styles, copy individual declarations and review DOM ancestry and accessibility attributes in Elements.

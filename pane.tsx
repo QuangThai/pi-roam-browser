@@ -362,7 +362,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									tab={tab.id}
 									url={tab.url}
 									run={run}
-									key={`${tab.id}:${dev}:${state.control === "human"}`}
+									key={`${tab.id}:${dev}:${dev === "performance" ? tab.url : state.control === "human"}`}
 									element={target}
 									onPreview={(id, box) => setPreview({ id, box })}
 									onAsk={(at, selector) => ask(at, "", selector)}

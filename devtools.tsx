@@ -8,14 +8,15 @@ import { Inspector, type Selection } from "./inspector.tsx";
 import { Waterfall } from "./network-inspector.tsx";
 import { timingRows } from "./network-view.ts";
 import styles from "./pane.module.css";
+import { PerformancePanel } from "./performance-panel.tsx";
 import type { Panel, Point, Reply, RequestSummary } from "./protocol.ts";
 import { copyText } from "./style-utils.ts";
 import type { Run } from "./use-browser.ts";
 
-export type DevTool = Panel | "elements";
+export type DevTool = Panel | "elements" | "performance";
 type Read = { ids?: string[]; requests?: RequestSummary[]; key: string; entries?: string[]; error?: string };
 const fields = ["method", "status", "domain", "type"] as const;
-const tools: DevTool[] = ["console", "network", "errors", "elements"];
+const tools: DevTool[] = ["console", "network", "errors", "elements", "performance"];
 const nothing: Record<Panel, string> = {
 	console: "No console messages yet.",
 	network: "No requests yet.",
@@ -106,7 +107,7 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 		if (done) setSent(text);
 	}
 	async function clear() {
-		if (tool === "elements") return;
+		if (tool === "elements" || tool === "performance") return;
 		setClearing(true);
 		setNotice("");
 		setSent(undefined);
@@ -133,7 +134,9 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 					<CloseIcon />
 				</IconAction>
 			</div>
-			{tool === "elements" ? (
+			{tool === "performance" ? (
+				<PerformancePanel tab={tab} run={run} onAnalyze={(text) => setReview({ text })} />
+			) : tool === "elements" ? (
 				element?.info ? (
 					<Inspector
 						key={element.info.selection ?? element.info.selector}
@@ -301,7 +304,7 @@ function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLEl
 	const key = `${tab}:${tool}`;
 	const load = useEffectEvent((panel: Panel) => run({ action: "diagnostics", panel }));
 	useEffect(() => {
-		if (tool === "elements" || paused) return;
+		if (tool === "elements" || tool === "performance" || paused) return;
 		const panel = tool;
 		let closed = false;
 		let timer: ReturnType<typeof setTimeout>;

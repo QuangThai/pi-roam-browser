@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { BrowserContext, chromium, Page } from "playwright";
 import { pageAction } from "./browser-page.ts";
+import { profilePage } from "./performance-profile.ts";
 import { type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
 import { responsiveShots, verifyPage } from "./responsive-shots.ts";
 import { type SavedTab, SavedTabs } from "./saved-tabs.ts";
@@ -293,12 +294,25 @@ class Project {
 		const signal = agent ? this.access.signal : undefined;
 		signal?.throwIfAborted();
 		// A newer owner gesture supersedes a pending resume, even during a responsive preview.
-		const poll = !agent && (action === "state" || action === "diagnostics" || action === "clearLogs");
+		const poll =
+			!agent && (action === "state" || action === "diagnostics" || action === "clearLogs" || action === "profile");
 		const library = ["library", "bookmark", "forget", "preferences", "device"].includes(action);
 		const gesture =
 			!agent && !poll && !library && action !== "tabs" && action !== "networkDetail" && action !== "resetCSS";
 		const version = gesture ? ++this.controlVersion : this.controlVersion;
 		if (this.measuring) await this.measuring.catch(() => {});
+		if (action === "profile") {
+			const group = this.groups.get(conversation);
+			const tab = group?.active;
+			if (!tab || tab.id !== command.tab || !/^https?:/.test(tab.page.url()))
+				throw new Error("Select a loaded page first.");
+			const url = tab.page.url();
+			const access = this.access;
+			const profile = await profilePage(tab.page, command.record);
+			if (group?.active !== tab || tab.page.url() !== url || this.access !== access)
+				throw new Error("Page changed. Measure again.");
+			return { profile };
+		}
 		if (action === "networkDetail") {
 			const tab = this.groups.get(conversation)?.active;
 			if (!tab || tab.id !== command.tab) throw new Error("Select the request again.");

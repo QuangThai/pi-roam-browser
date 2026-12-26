@@ -80,6 +80,7 @@ const patch = obj({
 });
 export type StylePatch = Static<typeof patch>;
 export const Command = union([
+	obj({ action: lit("profile"), ...tab, record: bool() }),
 	obj({ action: lit("networkDetail"), ...tab, id: str({ min: 1, max: 64 }) }),
 	obj({ action: lit("responsive"), ...tab, sizes: arr(Device) }),
 	obj({ action: lit("verify"), ...tab, sizes: arr(Device), scroll: opt(obj(position)) }),
@@ -217,7 +218,30 @@ export type NetworkDetail = {
 	payload: string;
 	body: string;
 };
+export type PerformanceReport = {
+	ttfbMs?: number;
+	fcpMs?: number;
+	lcpMs?: number;
+	cls?: number;
+	domReadyMs?: number;
+	loadMs?: number;
+	elements: number;
+	heapMiB?: number;
+	resources: number;
+	transferKiB: number;
+	scripts: number;
+	images: number;
+	recording?: {
+		elapsedMs: number;
+		framesPerSecond: number[];
+		maxFrameGapMs?: number;
+		longTasks?: number;
+		longestTaskMs?: number;
+		blockingMs?: number;
+	};
+};
 export type Reply = {
+	profile?: PerformanceReport;
 	shots?: DeviceShot[];
 	verification?: Verification;
 	requestIds?: string[];

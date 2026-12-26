@@ -7,6 +7,7 @@ import { fireEvent, waitFor } from "@testing-library/dom";
 import { Inspector } from "../inspector.tsx";
 import { RequestInspector } from "../network-inspector.tsx";
 import { BrowserPane } from "../pane.tsx";
+import { PerformancePanel } from "../performance-panel.tsx";
 import type { Annotation, BrowserState, Command, Reply } from "../protocol.ts";
 import { shortcuts } from "../shortcuts.ts";
 
@@ -615,6 +616,34 @@ it("filters and pauses diagnostics, sends only the matches, and clears the selec
 	assert.deepEqual(commands, [{ action: "clearLogs", tab: "1", panel: "console" }]);
 	await click("Go live");
 	await page.screen.findByText("error: missing icon");
+});
+
+it("keeps a profile local until review and drops old measurements after a failed capture", async () => {
+	const reviews: string[] = [];
+	const commands: Command[] = [];
+	page.render(
+		<PerformancePanel
+			tab="1"
+			onAnalyze={(text) => reviews.push(text)}
+			run={async (command) => {
+				commands.push(command);
+				if (commands.length > 1) throw new Error("Page changed");
+				return {
+					profile: { elements: 20, resources: 6, transferKiB: 75, scripts: 2, images: 3, cls: 0, fcpMs: 112 },
+				};
+			}}
+		/>,
+	);
+	await click("Snapshot");
+	await page.screen.findByText("112 ms");
+	assert.equal(page.screen.getByText("Layout shift (CLS)").nextElementSibling?.textContent, "0");
+	assert.deepEqual(commands, [{ action: "profile", tab: "1", record: false }]);
+	assert.equal(reviews.length, 0);
+	await click("Analyze with Pi");
+	assert.equal(JSON.parse(reviews[0]).elements, 20);
+	await click("Record 5s");
+	await page.screen.findByText(/Page changed/);
+	assert.ok(!page.screen.queryByText("112 ms"));
 });
 
 it("expands nested JSON for matches, collapses branches and reports missing keys", async () => {
