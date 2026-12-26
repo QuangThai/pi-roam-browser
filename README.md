@@ -19,6 +19,7 @@ git:github.com/QuangThai/pi-roam-browser@main
 Open an owner-only session with a working folder on **This device**, then choose **+ → Browser**. Select **Install Chromium** if prompted. The plugin downloads Playwright's matching Chromium build on the Pi Roam server. It doesn't use your personal Chrome profile.
 
 - **Requirements:** Pi Roam 1.10 or later in the 1.x series, network access for installation, and a host that supports sandboxed Chromium. For Linux setup, see [Contributing](CONTRIBUTING.md#run-locally).
+- **Windows:** Pi Roam installs from Git through links, which Windows refuses without Developer Mode. Clone the repository instead, then run `npm ci --ignore-scripts` and `npm run deploy`. Run the deploy again to update.
 - **Updates:** Install only sources you trust: plugin code runs on the server.
 
 ## Try it

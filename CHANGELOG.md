@@ -13,6 +13,7 @@
 ### Added
 
 - Send console messages, errors or requests to Pi, comment on the whole view, open the page in your own browser and show it full screen.
+- `npm run deploy` copies the plugin into your Pi Roam and applies it.
 - `npm run check` and the tests run on Windows without Developer Mode and with an older Node.
 
 ## [0.1.1]

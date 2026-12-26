@@ -39,6 +39,7 @@
 		"typescript": "7.1.1-rc"
 	},
 	"scripts": {
+		"deploy": "node scripts/deploy.mjs",
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && npm run check:plugin",
 		"check:plugin": "node scripts/pi-node.mjs --import ./scripts/junctions.mjs node_modules/@earendil-works/pi-roam/dist/pi-roam.js plugin check .",
