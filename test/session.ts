@@ -50,6 +50,7 @@ export async function session(server: TestServer, url: string, demoClick = false
 				"CSS request received",
 				"Comparison received",
 				"Responsive check received",
+				"Verification received",
 				"Analysis received",
 			],
 		},

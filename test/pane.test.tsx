@@ -602,3 +602,69 @@ it("keeps pinned tabs when closing the others", async () => {
 		),
 	);
 });
+
+it("keeps the before pictures while the dialog is closed, and refuses them for another page", async () => {
+	// jsdom has no modal dialogs. Their Escape and focus are covered end to end.
+	Object.assign(HTMLDialogElement.prototype, {
+		showModal(this: HTMLDialogElement) {
+			this.open = true;
+		},
+		close(this: HTMLDialogElement) {
+			this.open = false;
+		},
+	});
+	const commands: Command[] = [];
+	const state = { ...initial };
+	const shot = (name: string, width: number, height: number) => ({
+		name,
+		width,
+		height,
+		png: "AA==",
+		overflow: name === "Mobile" ? 12 : 0,
+		scroll: { x: 0, y: 0 },
+		stable: true,
+	});
+	let fail = true;
+	page.render(
+		<BrowserPane
+			run={async (command) => {
+				if (command.action === "state") return { state: { ...state } };
+				if (command.action !== "verify") return {};
+				commands.push(command);
+				if (fail) throw new Error("Pictures too large.");
+				const shots = command.sizes.map((size) => shot(size.name, size.width, size.height));
+				return { verification: { url, scroll: { x: 0, y: 0 }, shots, errors: [], failed: [] } };
+			}}
+			send={async () => {}}
+		/>,
+	);
+	async function show() {
+		await click("More browser actions");
+		await page.user.click(await page.screen.findByRole("menuitem", { name: "Verify changes" }));
+	}
+	await show();
+	await click("Capture before");
+	assert.match((await page.screen.findByRole("alert")).textContent ?? "", /too large/);
+	fail = false;
+	await click("Capture before");
+	await page.screen.findByText("Horizontal overflow 12px");
+	assert.equal(page.screen.queryByRole("alert"), null);
+	await waitFor(() =>
+		assert.ok(document.activeElement === page.screen.getByRole("button", { name: "Verify changes" })),
+	);
+	const [, sent] = commands;
+	assert.ok(sent.action === "verify" && sent.tab === "1");
+	assert.deepEqual(
+		sent.sizes.map((size) => size.name),
+		["Desktop", "Tablet", "Mobile"],
+	);
+	await click("Close verification");
+	state.tabs = [{ id: "1", title: "Example", url: "http://localhost:3000/?other=1" }];
+	await page.screen.findByDisplayValue(/other/);
+	await show();
+	await page.screen.findByText(/The before pictures show http:\/\/localhost:3000\/\./);
+	const verify = page.screen.getByRole("button", { name: "Verify changes" });
+	assert.ok(verify.matches(":disabled,[aria-disabled=true]"));
+	await click("Discard before");
+	await page.screen.findByRole("button", { name: "Capture before" });
+});

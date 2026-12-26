@@ -25,6 +25,7 @@ import { bounds, Screen } from "./screen.tsx";
 import { Empty, Start } from "./start.tsx";
 import { useTerminalLinks } from "./terminal-links.tsx";
 import { type Act, type Run, useBrowser } from "./use-browser.ts";
+import { type Baseline, Verify } from "./verification.tsx";
 import { Viewport } from "./viewport.tsx";
 
 type BrowserProps = {
@@ -56,6 +57,11 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	useEffect(() => {
 		if (before && state && !state.tabs.some((t) => t.id === before.tab)) setBefore(undefined);
 	}, [before, state]);
+	const [verifying, setVerifying] = useState<string>();
+	const [baseline, setBaseline] = useState<Baseline>();
+	useEffect(() => {
+		if (baseline && state && !state.tabs.some((t) => t.id === baseline.tab)) setBaseline(undefined);
+	}, [baseline, state]);
 	const [capture, setCapture] = useState<string>();
 	const [tool, setTool] = useState<Tool>();
 	const [element, setElement] = useState<{ tab: string; url: string; at: Point; text: string; info?: Inspection }>();
@@ -83,7 +89,8 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	useEffect(() => {
 		if (responsive && responsive !== active) setResponsive(undefined);
 		if (capture && capture !== active) setCapture(undefined);
-	}, [capture, active, responsive]);
+		if (verifying && verifying !== active) setVerifying(undefined);
+	}, [capture, active, responsive, verifying]);
 	const tab = state?.tabs.find((t) => t.id === active);
 	const selected =
 		tool === "elements" && tab && element?.tab === tab.id && element.url === tab.url ? element : undefined;
@@ -244,6 +251,11 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 							<Tabs state={state} act={manage} onNewTab={newTab} />
 							<Toolbar
 								onLibrary={setSection}
+								onVerify={
+									state.active && state.frame && /^https?:/.test(tab?.url ?? "")
+										? () => setVerifying(state.active)
+										: undefined
+								}
 								onResponsive={state.active && state.frame ? () => setResponsive(state.active) : undefined}
 								onCapture={state.active && state.frame ? () => setCapture(state.active) : undefined}
 								run={run}
@@ -392,6 +404,19 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									run={run}
 									close={() => setResponsive(undefined)}
 									send={(file, text) => send([], text, file)}
+								/>
+							)}
+							{verifying && verifying === active && (
+								<Verify
+									tab={active}
+									url={tab?.url ?? ""}
+									viewport={state.viewport}
+									devices={state.devices ?? []}
+									baseline={baseline?.tab === active ? baseline : undefined}
+									keep={setBaseline}
+									run={run}
+									send={(file, text) => send([], text, file)}
+									close={() => setVerifying(undefined)}
 								/>
 							)}
 							{capture && capture === active && (

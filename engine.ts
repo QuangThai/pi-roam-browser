@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { BrowserContext, chromium, Page } from "playwright";
 import { pageAction } from "./browser-page.ts";
 import { type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
-import { responsiveShots } from "./responsive-shots.ts";
+import { responsiveShots, verifyPage } from "./responsive-shots.ts";
 import { type SavedTab, SavedTabs } from "./saved-tabs.ts";
 import { Tab, viewport } from "./tab.ts";
 
@@ -346,17 +346,19 @@ class Project {
 				result: tab.logs.read(command.panel),
 				requestIds: !signal && command.panel === "network" ? tab.logs.ids() : undefined,
 			};
-		if (command.action === "responsive") {
+		if (command.action === "responsive" || command.action === "verify") {
 			if (tab.id !== command.tab || this.measuring) throw new Error("Select the page again.");
-			const work = (async () => {
+			const work = (async (): Promise<Reply> => {
 				await tab.load();
 				tab.stop();
 				tab.measuredSize = tab.page.viewportSize() ?? undefined;
-				return responsiveShots(tab.page, command.sizes);
+				return command.action === "verify"
+					? { verification: await verifyPage(tab.page, command.sizes, command.scroll) }
+					: { shots: await responsiveShots(tab.page, command.sizes) };
 			})();
 			this.measuring = work;
 			try {
-				return { shots: await work };
+				return await work;
 			} finally {
 				tab.measuredSize = undefined;
 				this.measuring = undefined;

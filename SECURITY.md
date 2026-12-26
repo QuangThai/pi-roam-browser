@@ -22,6 +22,8 @@ Request details are available to the owner only. The server keeps references to 
 
 A comparison baseline stays in the mounted pane until removed, replaced or its tab closes. Check both screenshots before copying or sharing. Responsive previews capture the top of the current page at each size. Resize and scroll handlers on the page may run. Inspect all sizes before sending them to Pi, including sizes hidden when one image is enlarged.
 
+Visual verification is owner-only. Each run reloads the page past its cache, with your sign-ins, which repeats the requests the page makes as it loads. The first run's PNGs, console errors and failed requests stay in the mounted pane until discarded or its tab closes. Nothing is written to disk. Request entries keep the method, status, type, origin and path. Analyze with Pi sends the before and after pictures of every size, the page origin and path, the measurements, and the new errors and requests listed in the dialog. Common credential patterns in the text are masked on a best effort basis. Ignored areas are left out of the measurement, not the pictures: they are still sent.
+
 ## Report privately
 
 [Report a vulnerability on GitHub](https://github.com/rolandkakonyi/pi-roam-browser/security/advisories/new) rather than opening a public issue. Include the Pi Roam and plugin versions, OS, expected boundary, what happened, and a minimal example using a local fixture or test account.

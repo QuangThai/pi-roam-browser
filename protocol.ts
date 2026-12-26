@@ -82,6 +82,7 @@ export type StylePatch = Static<typeof patch>;
 export const Command = union([
 	obj({ action: lit("networkDetail"), ...tab, id: str({ min: 1, max: 64 }) }),
 	obj({ action: lit("responsive"), ...tab, sizes: arr(Device) }),
+	obj({ action: lit("verify"), ...tab, sizes: arr(Device), scroll: opt(obj(position)) }),
 	obj({ action: lit("previewCSS"), ...tab, selection: tab.tab, patch }),
 	obj({ action: lit("resetCSS"), ...tab, selection: tab.tab }),
 	obj({ action: lit("library") }),
@@ -168,6 +169,16 @@ export type Inspection = {
 	scroll: Point;
 };
 export type DeviceShot = Device & { jpeg: string; overflow: number };
+/** One size of a verification run. `stable` is false when the page was still loading or moving. */
+export type VerifiedShot = Device & { png: string; overflow: number; scroll: Point; stable: boolean };
+/** Addresses are origin and path only. `scroll` is the position asked for; a shot has the one it reached. */
+export type Verification = {
+	url: string;
+	scroll: Point;
+	shots: VerifiedShot[];
+	errors: string[];
+	failed: string[];
+};
 export type NetworkDetail = {
 	request: Record<string, string>;
 	response: Record<string, string>;
@@ -176,6 +187,7 @@ export type NetworkDetail = {
 };
 export type Reply = {
 	shots?: DeviceShot[];
+	verification?: Verification;
 	requestIds?: string[];
 	detail?: NetworkDetail;
 	preview?: { region: Region; scroll: Point };

@@ -21,6 +21,14 @@ The tab class owns its stream, timer, diagnostics, feedback and CSS target. Chan
 
 Review covered typography, spacing, keyboard and pointer behavior, and compatibility with the sibling theme. The address field reports combobox state. Left, Right, Home and End move tab focus and Enter activates the focused tab. Leaving the preview with Tab and pasting non-text no longer take control. A canceled drag releases the original button at the last pointer position.
 
+## Visual verification
+
+`test/verify.test.ts` runs a changing page in Chromium at two sizes. It checks the exact number and bounds of changed pixels, an ignored area, new and known problems, the first run's scroll position, and that viewport and scroll are restored. It also covers a page that never settles, a failed reload and refusal of agent calls. `test/visual-diff.test.ts` covers the measurements alone.
+
+Four reviews covered typography, spacing, interaction and theme. They led to controls above tall pictures, changed areas that can be ignored from the keyboard, Escape leaving the marking before the dialog, errors beside the buttons, a frame that shows in dark themes, and result rows that fit 320 pixels.
+
+A run measures the visible part of the page at one scroll position. Pictures from different Chromium versions or fonts are not comparable, and none are kept between sessions.
+
 ## Reproduction
 
 Run these commands from the repository root with Chromium installed. For the image checks, keep pi-roam-theme beside this checkout.

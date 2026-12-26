@@ -2,7 +2,8 @@
 import { CloseIcon } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import ui from "./experience.module.css";
-import type { Device, DeviceShot } from "./protocol.ts";
+import { loadImage } from "./pixels.ts";
+import type { Device, DeviceShot, Viewport } from "./protocol.ts";
 import type { Run } from "./use-browser.ts";
 import { presets } from "./viewport.tsx";
 
@@ -13,34 +14,45 @@ type Props = {
 	close: () => void;
 	send: (file: File, text: string) => Promise<void>;
 };
-export async function contactSheet(items: { src: string; label: string }[]) {
+export type Picture = { src: string; label: string; overlay?: HTMLCanvasElement };
+
+/** Pictures side by side with their labels, in rows of `columns`, each scaled down to fit `limit`. */
+export async function contactSheet(
+	items: Picture[],
+	columns = items.length,
+	limit: Viewport = { width: 1100, height: 1500 },
+) {
 	const canvas = document.createElement("canvas");
 	const context = canvas.getContext("2d");
 	if (!context) throw new Error("Image rendering unavailable.");
-	const images = await Promise.all(
-		items.map(async (item) => {
-			const img = new Image();
-			img.src = item.src;
-			await img.decode();
-			return img;
-		}),
-	);
+	const images = await Promise.all(items.map((item) => loadImage(item.src)));
 	const sizes = images.map((img) => {
-		const scale = Math.min(1, 1100 / img.width, 1500 / img.height);
+		const scale = Math.min(1, limit.width / img.width, limit.height / img.height);
 		return { width: Math.round(img.width * scale), height: Math.round(img.height * scale) };
 	});
-	canvas.width = sizes.reduce((sum, s) => sum + s.width + 16, 16);
-	canvas.height = Math.max(...sizes.map((s) => s.height)) + 60;
+	const rows = Array.from({ length: Math.ceil(items.length / columns) }, (_, row) =>
+		sizes.slice(row * columns, (row + 1) * columns),
+	);
+	canvas.width = Math.max(...rows.map((row) => row.reduce((sum, s) => sum + s.width + 16, 16)));
+	canvas.height = rows.reduce((sum, row) => sum + Math.max(...row.map((s) => s.height)) + 60, 0);
 	context.fillStyle = "#f3f4f6";
 	context.fillRect(0, 0, canvas.width, canvas.height);
 	context.fillStyle = "#1e293b";
 	context.font = "bold 16px system-ui";
-	let x = 16;
-	images.forEach((img, i) => {
-		const { width, height } = sizes[i];
-		context.fillText(items[i].label, x, 28, width);
-		context.drawImage(img, x, 44, width, height);
-		x += width + 16;
+	let top = 0;
+	rows.forEach((row, r) => {
+		let x = 16;
+		row.forEach(({ width, height }, c) => {
+			const i = r * columns + c;
+			const { label, overlay } = items[i];
+			const img = images[i];
+			context.fillText(label, x, top + 28, width);
+			context.drawImage(img, x, top + 44, width, height);
+			// The overlay covers both pictures of a comparison. Only the part over this one is drawn.
+			if (overlay) context.drawImage(overlay, 0, 0, img.width, img.height, x, top + 44, width, height);
+			x += width + 16;
+		});
+		top += Math.max(...row.map((s) => s.height)) + 60;
 	});
 	return new Promise<File>((resolve, reject) =>
 		canvas.toBlob(
@@ -53,9 +65,42 @@ export async function contactSheet(items: { src: string; label: string }[]) {
 	);
 }
 
+type SizesProps = {
+	options: Device[];
+	selected: number[];
+	disabled: boolean;
+	onSelect: (selected: number[]) => void;
+};
+/** Up to four of the sizes a page can be pictured at. */
+export function Sizes({ options, selected, disabled, onSelect }: SizesProps) {
+	return (
+		<fieldset className={ui.options} aria-label="Sizes, up to 4">
+			{options.map((item, i) => (
+				<button
+					// biome-ignore lint/suspicious/noArrayIndexKey: a saved size may have a preset's name
+					key={i}
+					type="button"
+					aria-pressed={selected.includes(i)}
+					disabled={disabled || (!selected.includes(i) && selected.length >= 4)}
+					title={`${item.width} × ${item.height}`}
+					onClick={() => onSelect(selected.includes(i) ? selected.filter((j) => j !== i) : [...selected, i])}
+				>
+					{item.name}
+				</button>
+			))}
+		</fieldset>
+	);
+}
+
+export const presetSizes: Device[] = Object.entries(presets).map(([name, [width, height]]) => ({
+	name,
+	width,
+	height,
+}));
+
 export function Responsive({ tab, devices, run, close, send }: Props) {
 	const dialog = useRef<HTMLDialogElement>(null);
-	const options = [...Object.entries(presets).map(([name, [width, height]]) => ({ name, width, height })), ...devices];
+	const options = [...presetSizes, ...devices];
 	const [selected, select] = useState(
 		["Mobile", "Tablet", "Desktop"].map((name) => options.findIndex((o) => o.name === name)),
 	);
@@ -102,24 +147,16 @@ export function Responsive({ tab, devices, run, close, send }: Props) {
 			</header>
 			<div className={ui.content}>
 				<p>Select 2–4 sizes. The current page is resized briefly for each snapshot. Pi pauses until you resume.</p>
-				<div className={ui.options}>
-					{options.map((item, i) => (
-						<button
-							key={`${i < Object.keys(presets).length ? "preset" : "custom"}-${item.name}`}
-							type="button"
-							aria-pressed={selected.includes(i)}
-							disabled={busy || (!selected.includes(i) && selected.length >= 4)}
-							title={`${item.width} × ${item.height}`}
-							onClick={() => {
-								select(selected.includes(i) ? selected.filter((j) => j !== i) : [...selected, i]);
-								setShots([]);
-								zoom(undefined);
-							}}
-						>
-							{item.name}
-						</button>
-					))}
-				</div>
+				<Sizes
+					options={options}
+					selected={selected}
+					disabled={busy}
+					onSelect={(next) => {
+						select(next);
+						setShots([]);
+						zoom(undefined);
+					}}
+				/>
 				<div className={ui.devices} data-count={focus === undefined ? shots.length : 1}>
 					{pictures.map(({ src, label }, i) =>
 						focus !== undefined && focus !== i ? null : (

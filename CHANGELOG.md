@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Verify a change at up to four sizes against an earlier run: changed pixels, horizontal overflow, new console errors and new failed requests. Send the result to Pi for analysis.
+- Compare screenshots pixel by pixel with a highlight, a slider, an adjustable color tolerance and ignored areas.
+
 - Review filtered logs and request details before asking Pi for analysis. Limit header and body previews and mask common credential fields.
 - Compare screenshots and check multiple viewport snapshots side by side with horizontal overflow measurements.
 - Align browser typography, secondary text contrast, padding, spacing and keyboard focus with Pi Roam theme tokens.

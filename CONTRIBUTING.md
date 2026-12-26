@@ -29,6 +29,8 @@ The npm package’s [trusted publisher](https://docs.npmjs.com/trusted-publisher
 
 - `pane.tsx` puts the pane together from `navigation.tsx` (tabs, toolbar), `viewport.tsx` (size, zoom), `devtools.tsx`, `comments.tsx`, `files.tsx` and `start.tsx` (empty states).
 - `screen.tsx` and `use-browser.ts`: pointer coordinates, frame polling and takeover.
+- `visual-diff.ts` (the measurements, without a DOM), `pixels.ts` (decoding and painting) and `comparison.tsx` (the view): comparing two pictures.
+- `responsive-shots.ts` and `verification.tsx`: a verification run and its dialog.
 - `shortcuts.ts`: the pane's commands and their default keys.
 - `dev-servers.ts`: the local ports an empty tab looks at.
 - `test/shots.ts`: `npm run shots` pictures the pane, light and dark, into `shots/`. Add `-- --theme <folder>` to load a theme plugin.

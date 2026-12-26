@@ -193,6 +193,7 @@ type ToolbarProps = {
 	onAnnotate: () => void;
 	onLibrary: (section: "Bookmarks" | "Settings") => void;
 	onResponsive?: () => void;
+	onVerify?: () => void;
 	onCapture?: () => void;
 	onCommentPage: () => void;
 	onFiles: () => void;
@@ -455,6 +456,7 @@ function Address({
 }
 
 function More({
+	onVerify,
 	onResponsive,
 	onLibrary,
 	pin,
@@ -469,6 +471,7 @@ function More({
 	onFullscreen,
 }: Pick<
 	ToolbarProps,
+	| "onVerify"
 	| "onResponsive"
 	| "onLibrary"
 	| "reopen"
@@ -529,6 +532,9 @@ function More({
 							</Menu.Item>
 						)}
 						<Menu.Separator />
+						<Menu.Item icon={<ImageIcon />} disabled={!onVerify} onClick={onVerify}>
+							Verify changes
+						</Menu.Item>
 						<Menu.Item icon={<PublicIcon />} disabled={!onResponsive} onClick={onResponsive}>
 							Responsive preview
 						</Menu.Item>

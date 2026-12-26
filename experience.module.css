@@ -56,6 +56,10 @@
 .dialog [data-overflow="true"] {
 	color: var(--semantic-color-text-negative);
 }
+.dialog footer [role="alert"] {
+	flex-basis: 100%;
+	margin: 0;
+}
 .content {
 	padding: 1rem;
 	min-height: 0;
@@ -125,6 +129,7 @@
 	outline-offset: -2px;
 }
 .options button {
+	background: var(--semantic-color-background-canvas);
 	border: 1px solid var(--line);
 	border-radius: var(--radius);
 	padding: 4px 8px;
@@ -183,26 +188,190 @@
 	padding: 8px var(--gutter) 0;
 }
 dialog [data-comparing="true"][data-full] {
+	container-type: normal;
+}
+.comparison {
+	display: grid;
+	gap: 12px;
+	width: 100%;
+	min-width: 0;
+	align-self: flex-start;
+}
+.comparison p {
+	margin: 0;
+	color: var(--muted);
+}
+.comparison output {
+	font-variant-numeric: tabular-nums;
+}
+.comparison input[type="range"] {
+	min-width: 0;
+	accent-color: var(--semantic-color-text-information);
+}
+.comparison input + output {
+	min-width: 4ch;
+	text-align: end;
+}
+.dialog fieldset,
+.comparison fieldset {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.pair {
+	width: 100%;
+	margin-inline: auto;
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	align-items: start;
 	gap: 12px;
+	align-items: start;
 }
-dialog [data-comparing="true"][data-full] > :is(figure, div) {
-	width: 100%;
+.pair figure {
 	margin: 0;
-	max-height: none;
 }
-dialog [data-comparing="true"][data-full] img {
-	display: block;
-	max-width: 100%;
-	width: 100%;
-	max-height: none;
-}
-.before figcaption,
-.after {
+.pair figcaption {
 	font: var(--semantic-typography-ui-label);
 	margin: 0 0 8px;
+}
+.pair img {
+	display: block;
+}
+.stage {
+	position: relative;
+	width: 100%;
+	margin-inline: auto;
+	overflow: hidden;
+	outline: 1px solid var(--line);
+	user-select: none;
+}
+.stage[data-mode="Slider"] {
+	cursor: ew-resize;
+	touch-action: pan-y;
+}
+.stage[data-marking="true"] {
+	cursor: crosshair;
+	touch-action: none;
+}
+.stage img {
+	display: block;
+}
+.stage :is(.over, canvas) {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+.over {
+	background: var(--semantic-color-background-canvas);
+}
+.stage[data-mode="Highlight"] .over img {
+	opacity: 0.45;
+}
+.divider {
+	position: absolute;
+	inset-block: 0;
+	width: 2px;
+	margin-inline-start: -1px;
+	background: var(--semantic-color-text-information);
+	box-shadow: 0 0 0 1px var(--semantic-color-background-canvas);
+	pointer-events: none;
+}
+.ignored {
+	position: absolute;
+	pointer-events: none;
+	border: 1px dashed var(--semantic-color-text-primary);
+	box-sizing: border-box;
+	background: repeating-linear-gradient(
+		45deg,
+		color-mix(in srgb, var(--semantic-color-background-canvas) 75%, transparent) 0 6px,
+		transparent 6px 12px
+	);
+}
+.slide {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.slide input {
+	flex: 1;
+}
+.status {
+	display: block;
+	margin: 0 0 12px;
+	color: var(--muted);
+}
+.results {
+	container-type: inline-size;
+	list-style: none;
+	margin: 0 0 16px;
+	padding: 0;
+	border-block: 1px solid var(--line);
+}
+.results li + li {
+	border-top: 1px solid var(--line);
+}
+.results button {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+	gap: 2px 8px;
+	width: 100%;
+	padding: 8px 4px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	font-variant-numeric: tabular-nums;
+}
+.results button:enabled {
+	cursor: pointer;
+}
+.results button:enabled:hover {
+	background: var(--hover);
+}
+.results button[aria-expanded="true"],
+.results button[aria-expanded="true"]:enabled:hover {
+	background: var(--semantic-color-background-fill-secondary);
+	box-shadow: inset 2px 0 0 var(--semantic-color-text-information);
+}
+.results small {
+	grid-column: 1 / -1;
+	font: var(--semantic-typography-ui-tertiary);
+}
+.results:last-child {
+	margin-bottom: 0;
+}
+/* By the dialog's own width: Pi can be wide around it. */
+@container (max-width: 26rem) {
+	.results button {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	.results strong + span {
+		grid-area: 2 / 1;
+		font: var(--semantic-typography-ui-tertiary);
+		font-variant-numeric: tabular-nums;
+	}
+	.results strong + span + span {
+		grid-area: 1 / 2;
+	}
+}
+.dialog [data-warning="true"] {
+	color: var(--semantic-color-text-negative);
+}
+.problems {
+	margin: 16px 0 0;
+}
+.problems > div {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px 8px;
+	padding: 4px;
+}
+.problems dd {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
 }
 @media (max-width: 600px) {
 	.devices[data-count] {

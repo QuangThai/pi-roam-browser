@@ -16,6 +16,7 @@ const { values } = parseArgs({
 const out = resolve("shots");
 await mkdir(out, { recursive: true });
 
+let changed = false;
 const site = createServer((request, response) => {
 	if (request.url === "/missing.png") {
 		response.statusCode = 404;
@@ -25,9 +26,9 @@ const site = createServer((request, response) => {
 	response.setHeader("Content-Type", "text/html");
 	response.end(`<!doctype html><title>Trail planner</title><meta name="viewport" content="width=device-width">
 		<style>body{margin:0;font:16px/1.5 system-ui;color:#1c2b24;background:#f5f7f2}header{padding:16px 24px;background:#fff;border-bottom:1px solid #dfe5da}
-		main{padding:32px 24px;max-width:720px}h1{font-size:32px;line-height:1.15;margin:0 0 12px}button{padding:10px 18px;border:0;border-radius:8px;background:#2f6b4a;color:#fff;font:inherit}</style>
+		main{padding:32px 24px;max-width:720px}h1{font-size:32px;line-height:1.15;margin:0 0 12px}button{padding:10px 18px;border:0;border-radius:8px;background:${changed ? "#3958cf" : "#2f6b4a"};color:#fff;font:inherit}${changed ? "main{min-width:480px}" : ""}</style>
 		<header><b>Trail planner</b></header><main><h1>Find your next walk</h1><p>Forty marked routes, sorted by how long you have.</p><button id="explore">Explore routes</button></main>
-		<script>console.log("routes loaded: 40");console.warn("map tiles are slow");console.error("Failed to load avatar.png")</script><img src="/missing.png" hidden>`);
+		<script>console.log("routes loaded: 40");console.warn("map tiles are slow");console.error("Failed to load avatar.png")${changed ? ';console.error("TypeError: routes.map is not a function")' : ""}</script><img src="/missing.png" hidden>`);
 });
 await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
 const address = site.address();
@@ -208,6 +209,8 @@ async function shots(page: Page) {
 	await shoot("capture");
 	await button("Compare").click();
 	await shoot("compare");
+	await button("Slider").click();
+	await shoot("slider");
 	await button("Close screenshot").click();
 	await button("More browser actions").click();
 	await page.getByRole("menuitem", { name: "Responsive preview" }).click();
@@ -215,11 +218,42 @@ async function shots(page: Page) {
 	await button("Refresh previews").waitFor();
 	await shoot("responsive");
 	await button("Close preview").click();
+	await verification(page, shoot);
 	await button("More browser actions").click();
 	await page.getByRole("menuitem", { name: "Full screen" }).click();
 	await page.waitForTimeout(400);
 	await button("More browser actions").click();
 	await shoot("fullscreen");
+}
+
+async function verification(page: Page, shoot: (name: string) => Promise<void>) {
+	const dialog = page.getByRole("dialog", { name: "Visual verification" });
+	const button = (name: string | RegExp) => dialog.getByRole("button", { name });
+	await page.getByRole("button", { name: "More browser actions", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Verify changes" }).click();
+	await shoot("verify-start");
+	await button("Capture before").click();
+	await button("Verify changes").waitFor({ timeout: 40_000 });
+	await shoot("verify-before");
+	changed = true;
+	await button("Verify changes").click();
+	await button("Run again").waitFor({ timeout: 40_000 });
+	await shoot("verify-result");
+	await button(/^Mobile/).click();
+	await dialog.locator("canvas").waitFor();
+	await shoot("verify-highlight");
+	await button("Slider").click();
+	await dialog.getByRole("slider", { name: "Color tolerance" }).scrollIntoViewIfNeeded();
+	await shoot("verify-slider");
+	await button(/^Desktop/).click();
+	await shoot("verify-desktop");
+	// Pi mounts another pane on a phone, so narrow the dialog itself.
+	await dialog.evaluate((el) => {
+		el.style.width = "320px";
+	});
+	await shoot("verify-narrow");
+	await button("Close verification").click();
+	changed = false;
 }
 
 async function matrix(page: Page) {

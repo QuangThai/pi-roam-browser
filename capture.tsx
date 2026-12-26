@@ -1,13 +1,16 @@
 ﻿import { Button } from "@earendil-works/elanor-react";
 import { CloseIcon, RefreshIcon } from "@earendil-works/pi-roam/v1/web";
 import { type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Comparison, useDelta, useDifference } from "./comparison.tsx";
 import { IconAction } from "./controls.tsx";
 import ui from "./experience.module.css";
 import styles from "./pane.module.css";
+import { changesOverlay } from "./pixels.ts";
 import type { Point, Region, Viewport } from "./protocol.ts";
 import { contactSheet } from "./responsive.tsx";
 import { bounds } from "./screen.tsx";
 import type { Run } from "./use-browser.ts";
+import { percentText } from "./visual-diff.ts";
 
 type Mode = "Viewport" | "Full page" | "Region";
 type Props = {
@@ -83,6 +86,7 @@ export function Capture({ tab, run, send, close, before, keep }: Props) {
 		let live = true;
 		start.current = null;
 		toggle(false);
+		setIgnore([]);
 		setFile(undefined);
 		setSize(undefined);
 		setRegion(undefined);
@@ -112,6 +116,11 @@ export function Capture({ tab, run, send, close, before, keep }: Props) {
 		setSource(href);
 		return () => URL.revokeObjectURL(href);
 	}, [file]);
+
+	const { delta, error: mismatch } = useDelta(compare ? baseline : "", compare ? source : "");
+	const [threshold, setThreshold] = useState(1);
+	const [ignore, setIgnore] = useState<Region[]>([]);
+	const difference = useDifference(delta, threshold, ignore);
 
 	async function perform(work: () => Promise<void>) {
 		setBusy(true);
@@ -152,9 +161,12 @@ export function Capture({ tab, run, send, close, before, keep }: Props) {
 		return contactSheet([
 			{ src: baseline, label: "Before" },
 			{ src: source, label: "After" },
+			...(delta && difference?.changed
+				? [{ src: source, label: "Changes marked", overlay: changesOverlay(delta, difference) }]
+				: []),
 		]);
 	}
-	const ready = file && size && source && !selecting && !busy;
+	const ready = file && size && source && !selecting && !busy && (!compare || !!delta);
 	return (
 		<dialog
 			ref={dialog}
@@ -186,15 +198,23 @@ export function Capture({ tab, run, send, close, before, keep }: Props) {
 				</IconAction>
 			</div>
 			<div className={styles.preview} data-full={mode === "Full page" && !compare} data-comparing={compare}>
-				{compare && (
-					<figure className={ui.before}>
-						<figcaption>Before</figcaption>
-						<img src={baseline} alt="Before changes" />
-					</figure>
-				)}
-				{source ? (
+				{compare ? (
+					delta ? (
+						<Comparison
+							before={baseline}
+							after={source}
+							delta={delta}
+							difference={difference}
+							threshold={threshold}
+							onThreshold={setThreshold}
+							ignore={ignore}
+							onIgnore={setIgnore}
+						/>
+					) : (
+						<span role={mismatch ? "alert" : undefined}>{mismatch ?? "Comparing…"}</span>
+					)
+				) : source ? (
 					<div className={styles.paper}>
-						{compare && <div className={ui.after}>After</div>}
 						<img
 							src={source}
 							alt="Screenshot preview"
@@ -239,8 +259,11 @@ export function Capture({ tab, run, send, close, before, keep }: Props) {
 						<Button
 							density="compact"
 							hierarchy="secondary"
-							disabled={!ready || !baseline}
-							onClick={() => toggle(!compare)}
+							disabled={busy || !baseline || (!compare && !ready)}
+							onClick={() => {
+								setIgnore([]);
+								toggle(!compare);
+							}}
 						>
 							{compare ? "Single view" : "Compare"}
 						</Button>
@@ -318,8 +341,10 @@ export function Capture({ tab, run, send, close, before, keep }: Props) {
 								if (compare)
 									await send(
 										await comparison(),
-										message.trim() ||
-											"Compare these before and after screenshots. Identify visual changes and likely regressions.",
+										`${
+											message.trim() ||
+											"Compare these before and after screenshots. Identify visual changes and likely regressions."
+										}${difference ? `\nMeasured: ${percentText(difference)} at a color tolerance of ${threshold}%.` : ""}`,
 									);
 								else await send(file!, message);
 								close();

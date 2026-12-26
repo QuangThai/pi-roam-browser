@@ -31,6 +31,7 @@ async function waitForFit(page: Page) {
 it("opens an agent-controlled browser beside chat, suspends control and stages page feedback", async (t) => {
 	let probes = 0;
 	let loads = 0;
+	let broken = false;
 	const site = createServer((request, response) => {
 		if (request.url === "/probe") {
 			probes++;
@@ -40,7 +41,11 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		if (request.url === "/review") loads++;
 		response.setHeader("Content-Type", "text/html");
 		response.end(
-			`<!doctype html><title>Fixture</title><a id="hero" style="position:fixed;inset:0;background:#0ae" href="/review">Review this</a>`,
+			`<!doctype html><title>Fixture</title><a id="hero" style="position:fixed;inset:0;background:#0ae" href="/review">Review this</a>${
+				broken
+					? '<div style="position:fixed;top:0;left:0;width:700px;height:50px;background:#c00"></div><script>console.error("menu failed")</script>'
+					: ""
+			}`,
 		);
 	});
 	site.listen(0, "127.0.0.1");
@@ -305,7 +310,11 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await more.click();
 		await page.getByRole("menuitem", { name: "Take screenshot" }).click();
 		await dialog.getByRole("button", { name: "Compare" }).click();
+		await dialog.getByRole("button", { name: "Slider" }).click();
 		await dialog.getByRole("img", { name: "Before changes" }).waitFor();
+		await dialog.getByText(/% changed|No change/).waitFor();
+		await dialog.getByRole("button", { name: "Side by side" }).click();
+		await dialog.getByRole("img", { name: "After changes" }).waitFor();
 		const comparisonDownload = page.waitForEvent("download");
 		await dialog.getByRole("button", { name: "Save PNG" }).click();
 		assert.equal((await comparisonDownload).suggestedFilename(), "comparison.png");
@@ -319,6 +328,66 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		assert.equal(await multi.getByRole("img").count(), 3);
 		await multi.getByRole("button", { name: "Analyze with Pi" }).click();
 		await transcript.getByText("Responsive check received", { exact: true }).waitFor();
+		// Verify a change: capture, change the site, then run the same steps again.
+		await more.click();
+		await page.getByRole("menuitem", { name: "Verify changes" }).click();
+		const verification = page.getByRole("dialog", { name: "Visual verification" });
+		await verification.getByRole("button", { name: "Capture before" }).click();
+		// Chromium closes a dialog on the second Escape even when the first was refused. A run brings it back.
+		await verification.getByText(/^Capturing/).waitFor();
+		await page.keyboard.press("Escape");
+		await page.keyboard.press("Escape");
+		await verification.getByText("Before captured").nth(2).waitFor({ timeout: 40_000 });
+		await verification.locator("button:focus", { hasText: "Verify changes" }).waitFor();
+		await verification.getByRole("button", { name: "Close verification" }).click();
+		broken = true;
+		await more.click();
+		await page.getByRole("menuitem", { name: "Verify changes" }).click();
+		await verification.getByRole("button", { name: "Verify changes" }).click();
+		await verification.getByRole("button", { name: "Run again" }).waitFor({ timeout: 40_000 });
+		const mobile = verification.getByRole("button", { name: /^Mobile/ });
+		assert.match(await mobile.innerText(), /390 × 844[\s\S]*\b5\.\d% changed/);
+		assert.match(await verification.innerText(), /New console errors\s*1\s*menu failed/);
+		assert.match(await verification.innerText(), /New failed requests\s*0/);
+		await mobile.click();
+		await verification.getByRole("button", { name: "Slider" }).click();
+		const position = verification.getByRole("slider", { name: "Comparison position" });
+		await position.focus();
+		await page.keyboard.press("ArrowRight");
+		assert.equal(await position.inputValue(), "51");
+		await verification.getByRole("button", { name: "Highlight" }).click();
+		await verification.locator("canvas").waitFor();
+		await verification.getByRole("button", { name: "Ignore area" }).click();
+		const picture = verification.locator("canvas");
+		// The picture is taller than the dialog: bring its top into view.
+		await picture.hover({ position: { x: 2, y: 2 } });
+		const area = await picture.boundingBox();
+		assert.ok(area);
+		// The page's changed bar, 50 of 844 pixels high, and a little more.
+		await page.mouse.move(area.x + 1, area.y + 1);
+		await page.mouse.down();
+		await page.mouse.move(area.x + area.width - 1, area.y + (area.height * 60) / 844);
+		await page.mouse.up();
+		await verification.getByRole("button", { name: "Clear ignored (1)" }).waitFor();
+		assert.doesNotMatch(await mobile.innerText(), /5\.\d% changed/);
+		await verification.getByRole("button", { name: "Clear ignored (1)" }).click();
+		// The same without a pointer. Escape leaves the marking and keeps the dialog.
+		const ignoreArea = verification.getByRole("button", { name: "Ignore area" });
+		await page.keyboard.press("Enter");
+		const areas = verification.getByRole("group", { name: "Changed areas to ignore" });
+		await areas.waitFor();
+		await page.keyboard.press("Escape");
+		await areas.waitFor({ state: "detached" });
+		await ignoreArea.press("Enter");
+		await areas.getByRole("button", { name: "390 × 50 at 0, 0" }).press("Enter");
+		await verification.getByRole("button", { name: "Clear ignored (1)" }).waitFor();
+		assert.match(await mobile.innerText(), /No change/);
+		await verification.getByRole("button", { name: "Analyze with Pi" }).click();
+		await transcript.getByText("Verification received", { exact: true }).waitFor();
+		const report = transcript.getByRole("article", { name: "You" }).filter({ hasText: "visual verification" });
+		assert.match(await report.innerText(), /"newConsoleErrors": \[\s*"menu failed"/);
+		await report.getByRole("button", { name: /comparison\.png/ }).waitFor();
+		broken = false;
 		await page.getByRole("button", { name: "Developer tools", exact: true }).click();
 		await page.getByRole("button", { name: "Network", exact: true }).click();
 		await page.locator("pre button").first().click();
