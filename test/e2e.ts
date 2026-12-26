@@ -433,6 +433,27 @@ it("opens an agent-controlled browser beside chat, suspends control and stages p
 		await page.keyboard.press("Escape");
 		await panel.getByRole("button", { name: "Clear profile" }).click();
 		await panel.getByText(/Take a snapshot/).waitFor();
+		await panel.getByRole("button", { name: "Storage", exact: true }).click();
+		if (await page.getByRole("button", { name: "Take over", exact: true }).isVisible())
+			await page.getByRole("button", { name: "Take over", exact: true }).click();
+		await panel.getByRole("button", { name: "Add key" }).click();
+		const storageDialog = page.getByRole("dialog", { name: /Add key|Edit value|Delete item/ });
+		await storageDialog.getByLabel("Key").fill("theme");
+		await storageDialog.getByLabel("Value").fill("blue");
+		await storageDialog.getByRole("button", { name: "Save" }).click();
+		await panel.getByText('"theme"').waitFor();
+		await panel.getByRole("button", { name: "Edit", exact: true }).click();
+		assert.equal(await storageDialog.getByLabel("Value").inputValue(), "blue");
+		await storageDialog.getByLabel("Value").fill("green");
+		await storageDialog.getByRole("button", { name: "Save" }).click();
+		await panel.getByText("5 characters").waitFor();
+		await panel.getByRole("button", { name: "Delete", exact: true }).click();
+		await storageDialog.getByRole("button", { name: "Cancel" }).click();
+		await panel.getByRole("button", { name: "Delete", exact: true }).click();
+		await storageDialog.getByRole("button", { name: "Confirm deletion" }).click();
+		await panel.getByText("No items for this page.").waitFor();
+		await panel.getByRole("button", { name: "Cookies", exact: true }).click();
+		await panel.getByPlaceholder("Name, domain or path").waitFor();
 		await page.getByRole("button", { name: "Network", exact: true }).click();
 		await page.locator("pre button").first().click();
 		const details = page.getByRole("dialog", { name: "Diagnostics" });

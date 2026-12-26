@@ -418,7 +418,43 @@
 	background: color-mix(in srgb, var(--semantic-color-text-information) 20%, transparent);
 	box-shadow: inset 0 2px var(--semantic-color-text-information);
 }
+.storageRow {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	padding: 6px var(--gutter);
+	border-bottom: 1px solid var(--line);
+}
+.storageInfo,
+.storageOrigin {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.storageInfo code {
+	display: block;
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre-wrap;
+	unicode-bidi: plaintext;
+}
+.storageInfo small {
+	font: var(--meta);
+	color: var(--muted);
+}
+.storageKey {
+	box-sizing: border-box;
+	display: block;
+	width: 100%;
+	background: var(--semantic-color-background-fill-secondary);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	color: inherit;
+	padding: 8px;
+	margin-bottom: 12px;
+	font: var(--semantic-typography-code-secondary);
+}
 .entries {
+	min-height: 64px;
 	height: 160px;
 	overflow: auto;
 	overscroll-behavior: contain;

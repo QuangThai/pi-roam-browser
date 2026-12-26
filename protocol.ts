@@ -79,7 +79,41 @@ const patch = obj({
 	gap: cssValue,
 });
 export type StylePatch = Static<typeof patch>;
+const storageArea = oneOf("local", "session", "cookies");
+export type StorageArea = Static<typeof storageArea>;
+const itemId = str({ min: 1, max: 64 });
+const storageChange = union([
+	obj({ kind: lit("read"), id: itemId }),
+	obj({ kind: lit("delete"), id: itemId }),
+	obj({ kind: lit("update"), id: itemId, value: str({ max: 16384 }) }),
+	obj({ kind: lit("add"), key: str({ min: 1, max: 1024 }), value: str({ max: 16384 }) }),
+]);
+export type StorageItem = {
+	id: string;
+	key: string;
+	length?: number;
+	locked?: boolean;
+	cookie?: {
+		domain: string;
+		path: string;
+		expires: number;
+		secure: boolean;
+		httpOnly: boolean;
+		sameSite?: string;
+		partitioned: boolean;
+	};
+};
+export type StorageView = { items: StorageItem[]; total: number; value?: string };
 export const Command = union([
+	obj({
+		action: lit("storage"),
+		...tab,
+		url,
+		area: storageArea,
+		change: opt(storageChange),
+		query: opt(str({ max: 256 })),
+		offset: opt(int({ min: 0, max: 10000000 })),
+	}),
 	obj({ action: lit("profile"), ...tab, record: bool() }),
 	obj({ action: lit("networkDetail"), ...tab, id: str({ min: 1, max: 64 }) }),
 	obj({ action: lit("responsive"), ...tab, sizes: arr(Device) }),
@@ -241,6 +275,7 @@ export type PerformanceReport = {
 	};
 };
 export type Reply = {
+	storage?: StorageView;
 	profile?: PerformanceReport;
 	shots?: DeviceShot[];
 	verification?: Verification;

@@ -359,6 +359,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 							{dev && tab && (
 								<DevTools
 									tool={dev}
+									human={state.control === "human"}
 									tab={tab.id}
 									url={tab.url}
 									run={run}

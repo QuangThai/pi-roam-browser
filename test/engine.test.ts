@@ -494,6 +494,78 @@ test("CSS previews stay on the selected DOM node, restore inline priorities and 
 	assert.equal(await check(inline), original);
 });
 
+test("site data is owner-only, scoped to the current page and rejects stale edits", async (t) => {
+	const { run, human, state, url } = await fixture(t);
+	await run({ action: "navigate", url });
+	const tab = (await state()).active;
+	const local = { action: "storage", tab, url, area: "local" } as const;
+	await assert.rejects(run(local), /owner/);
+	await assert.rejects(human(local), /Take over/);
+	await human({ action: "takeover" });
+	await assert.rejects(human({ ...local, url: `${url}other` }), /current page/);
+	await assert.rejects(human({ ...local, tab: "wrong" }), /current page/);
+	const add = { kind: "add", key: "theme", value: "blue" } as const;
+	const list = (await human({ ...local, change: add })).storage!;
+	assert.equal(list.total, 1);
+	assert.doesNotMatch(JSON.stringify(list), /blue/);
+	await assert.rejects(human({ ...local, change: add }), /already exists/);
+	const id = list.items[0].id;
+	const read = { kind: "read", id } as const;
+	assert.equal((await human({ ...local, change: read })).storage?.value, "blue");
+	const session = { ...local, area: "session" } as const;
+	assert.equal((await human(session)).storage?.total, 0);
+	await human({ ...session, change: add });
+	await human({ ...local, change: { kind: "update", id, value: "green" } });
+	await assert.rejects(human({ ...local, change: { kind: "delete", id } }), /changed/);
+	await human({
+		action: "evaluate",
+		script: 'localStorage.setItem("accessToken","hidden-token");fetch("/api?test").then(r=>r.ok)',
+	});
+	const hidden = (await human({ ...local, query: "TOKEN" })).storage!;
+	assert.equal(hidden.total, 1);
+	assert.equal(hidden.items[0].locked, true);
+	await assert.rejects(human({ ...local, change: { kind: "read", id: hidden.items[0].id } }), /protected/);
+	const cookies = { ...local, area: "cookies" } as const;
+	const jar = (await human(cookies)).storage!;
+	assert.equal(jar.items[0].key, "private");
+	assert.doesNotMatch(JSON.stringify(jar), /hidden-cookie/);
+	await assert.rejects(human({ ...cookies, change: { kind: "read", id: jar.items[0].id } }), /private/);
+	assert.equal((await human({ ...cookies, change: { kind: "delete", id: jar.items[0].id } })).storage?.total, 0);
+	const current = (await human({ ...local, query: "theme" })).storage!;
+	await human({ ...local, change: { kind: "delete", id: current.items[0].id } });
+	assert.equal((await human({ action: "evaluate", script: "sessionStorage.theme" })).result, "blue");
+	await human({ action: "resume" });
+	await assert.rejects(human(local), /Take over/);
+});
+
+test("cookie deletion respects path and storage pagination filters before slicing", async (t) => {
+	const { run, human, state, url } = await fixture(t);
+	const target = `${url}shop/cart`;
+	await run({ action: "navigate", url: target });
+	await human({
+		action: "evaluate",
+		script: `
+		document.cookie="pref=root; Path=/";
+		document.cookie="pref=shop; Path=/shop";
+		document.cookie="other=hidden; Path=/account";
+		for(let i=0;i<56;i++) localStorage.setItem("test-"+i,"a");
+	`,
+	});
+	const cookies = { action: "storage", area: "cookies", tab: (await state()).active, url: target } as const;
+	const before = (await human(cookies)).storage!;
+	assert.equal(before.total, 2);
+	const id = before.items.find((item) => item.cookie?.path === "/shop")!.id;
+	const after = (await human({ ...cookies, change: { kind: "delete", id } })).storage!;
+	assert.deepEqual(
+		after.items.map((item) => item.cookie?.path),
+		["/"],
+	);
+	const local = { ...cookies, area: "local" } as const;
+	assert.equal((await human(local)).storage?.items.length, 50);
+	assert.equal((await human({ ...local, offset: 50 })).storage?.items.length, 6);
+	assert.equal((await human({ ...local, query: "test-55" })).storage?.total, 1);
+});
+
 test("performance snapshots and recordings are numeric, scoped to the active tab and owner-only", async (t) => {
 	const { state, human, run, url, evaluate } = await fixture(t);
 	await run({ action: "navigate", url });

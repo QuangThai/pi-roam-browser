@@ -1,5 +1,9 @@
 # Security
 
+The Storage panel requires owner takeover. It checks the active tab and URL and uses the main frame's storage key. Local storage and cookies can affect other conversations in the project. Cookies can also span subdomains. Session storage is scoped to the tab and origin. Review the exact target before saving or deleting. A site can change data concurrently or recreate an item.
+
+Storage lists omit values. Cookie values never go to the panel. Edit reads a single web storage value on demand. Common credential names and patterns, keys longer than 1,024 characters and values longer than 16,384 characters are excluded from editing. Detection is best effort. Key names, cookie metadata and editable values may contain private information. The panel has no export or chat action. Sites and browser tools can still access ordinary web storage after you resume.
+
 The server stores bookmarks, history, device sizes, preferences and open tabs in a project file beside the Chromium profile. Only the owner can manage the library. Bookmarks are shared within the project. Bookmarks and restored tabs retain titles, query strings and fragments. The URL's username and password are removed. History includes main-frame visits by Pi and the owner and is shown per conversation. It retains the origin, path and visit time, omitting credentials, query strings and fragments. Paths may contain secrets. Turn off recording in Browser settings and clear existing history separately. Clearing this list leaves bookmarks, saved tabs and Chromium profile data intact.
 
 The pane also keeps up to 10 manually closed URLs in memory for reopening until the view unmounts. A hidden pane may remain mounted. Icons are rendered in Chromium from declared same-origin or inline images and passed to the pane as small PNGs.

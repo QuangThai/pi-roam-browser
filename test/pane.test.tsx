@@ -10,6 +10,7 @@ import { BrowserPane } from "../pane.tsx";
 import { PerformancePanel } from "../performance-panel.tsx";
 import type { Annotation, BrowserState, Command, Reply } from "../protocol.ts";
 import { shortcuts } from "../shortcuts.ts";
+import { StoragePanel } from "../storage-panel.tsx";
 
 const facet = defineFacet((_host, self) => {
 	for (const shortcut of Object.values(shortcuts)) command(self, shortcut);
@@ -616,6 +617,49 @@ it("filters and pauses diagnostics, sends only the matches, and clears the selec
 	assert.deepEqual(commands, [{ action: "clearLogs", tab: "1", panel: "console" }]);
 	await click("Go live");
 	await page.screen.findByText("error: missing icon");
+});
+
+it("hides editors for protected web storage and partitioned cookies", async () => {
+	const commands: Command[] = [];
+	page.render(
+		<StoragePanel
+			tab="1"
+			url={url}
+			run={async (command) => {
+				commands.push(command);
+				if (command.action !== "storage") throw new Error("Unexpected request");
+				return {
+					storage: {
+						total: 1,
+						items: [
+							command.area === "cookies"
+								? {
+										key: "pref",
+										id: "1",
+										cookie: {
+											domain: "localhost",
+											path: "/",
+											expires: -1,
+											secure: true,
+											httpOnly: true,
+											partitioned: true,
+											sameSite: "Lax",
+										},
+									}
+								: { key: "accessToken", length: 22, locked: true, id: "2" },
+						],
+					},
+				};
+			}}
+		/>,
+	);
+	await page.screen.findByText(/Protected or too large/);
+	assert.ok(!page.screen.queryByRole("button", { name: "Edit" }));
+	await click("Cookies");
+	await page.screen.findByText(/HttpOnly.*SameSite=Lax.*Partitioned/);
+	assert.ok(!page.screen.queryByRole("button", { name: "Delete" }));
+	assert.ok(!page.screen.queryByRole("button", { name: "Add key" }));
+	assert.ok(commands.every((command) => command.action === "storage" && !command.change));
 });
 
 it("keeps a profile local until review and drops old measurements after a failed capture", async () => {

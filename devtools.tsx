@@ -10,13 +10,14 @@ import { timingRows } from "./network-view.ts";
 import styles from "./pane.module.css";
 import { PerformancePanel } from "./performance-panel.tsx";
 import type { Panel, Point, Reply, RequestSummary } from "./protocol.ts";
+import { StoragePanel } from "./storage-panel.tsx";
 import { copyText } from "./style-utils.ts";
 import type { Run } from "./use-browser.ts";
 
-export type DevTool = Panel | "elements" | "performance";
+export type DevTool = Panel | "elements" | "performance" | "storage";
 type Read = { ids?: string[]; requests?: RequestSummary[]; key: string; entries?: string[]; error?: string };
 const fields = ["method", "status", "domain", "type"] as const;
-const tools: DevTool[] = ["console", "network", "errors", "elements", "performance"];
+const tools: DevTool[] = ["console", "network", "errors", "elements", "performance", "storage"];
 const nothing: Record<Panel, string> = {
 	console: "No console messages yet.",
 	network: "No requests yet.",
@@ -24,6 +25,7 @@ const nothing: Record<Panel, string> = {
 };
 
 type DevToolsProps = {
+	human: boolean;
 	tool: DevTool;
 	/** The page's tab: entries are never shown under another one's. */
 	tab: string;
@@ -65,7 +67,7 @@ function matchesFilter(tool: DevTool, entry: string, filter: string) {
 	return level(tool, entry) === filter;
 }
 
-export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, onPreview }: DevToolsProps) {
+export function DevTools({ tool, tab, url, run, human, element, onTool, onSend, onAsk, onPreview }: DevToolsProps) {
 	const list = useRef<HTMLDivElement>(null);
 	const [review, setReview] = useState<{ text: string; id?: string }>();
 	const [paused, setPaused] = useState(false);
@@ -107,7 +109,7 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 		if (done) setSent(text);
 	}
 	async function clear() {
-		if (tool === "elements" || tool === "performance") return;
+		if (tool === "elements" || tool === "performance" || tool === "storage") return;
 		setClearing(true);
 		setNotice("");
 		setSent(undefined);
@@ -134,7 +136,13 @@ export function DevTools({ tool, tab, url, run, element, onTool, onSend, onAsk, 
 					<CloseIcon />
 				</IconAction>
 			</div>
-			{tool === "performance" ? (
+			{tool === "storage" ? (
+				human ? (
+					<StoragePanel key={url} tab={tab} url={url} run={run} />
+				) : (
+					<p>Choose Take over to manage this site's storage and cookies.</p>
+				)
+			) : tool === "performance" ? (
 				<PerformancePanel tab={tab} run={run} onAnalyze={(text) => setReview({ text })} />
 			) : tool === "elements" ? (
 				element?.info ? (
@@ -304,7 +312,7 @@ function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLEl
 	const key = `${tab}:${tool}`;
 	const load = useEffectEvent((panel: Panel) => run({ action: "diagnostics", panel }));
 	useEffect(() => {
-		if (tool === "elements" || tool === "performance" || paused) return;
+		if (tool === "elements" || tool === "performance" || tool === "storage" || paused) return;
 		const panel = tool;
 		let closed = false;
 		let timer: ReturnType<typeof setTimeout>;

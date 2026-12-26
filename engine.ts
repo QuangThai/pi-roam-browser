@@ -6,6 +6,7 @@ import { profilePage } from "./performance-profile.ts";
 import { type BrowserState, type Command, parameters, type Reply, type Scope } from "./protocol.ts";
 import { responsiveShots, verifyPage } from "./responsive-shots.ts";
 import { type SavedTab, SavedTabs } from "./saved-tabs.ts";
+import { siteStorage } from "./site-storage.ts";
 import { SleepingTab, Tab, viewport } from "./tab.ts";
 
 const idleTimeout = 30 * 60 * 1000;
@@ -298,9 +299,35 @@ class Project {
 			!agent && (action === "state" || action === "diagnostics" || action === "clearLogs" || action === "profile");
 		const library = ["library", "bookmark", "forget", "preferences", "device"].includes(action);
 		const gesture =
-			!agent && !poll && !library && action !== "tabs" && action !== "networkDetail" && action !== "resetCSS";
+			!agent &&
+			!poll &&
+			!library &&
+			action !== "tabs" &&
+			action !== "networkDetail" &&
+			action !== "resetCSS" &&
+			action !== "storage";
 		const version = gesture ? ++this.controlVersion : this.controlVersion;
 		if (this.measuring) await this.measuring.catch(() => {});
+		if (action === "storage") {
+			const group = this.groups.get(conversation);
+			const tab = group?.active;
+			const access = this.access;
+			if (!tab || !access.signal.aborted) throw new Error("Take over the browser to manage site data.");
+			const check = () => {
+				if (
+					this.access !== access ||
+					group?.active !== tab ||
+					tab.id !== command.tab ||
+					tab.page.url() !== command.url ||
+					!/^https?:/.test(command.url)
+				)
+					throw new Error("Select the current page again.");
+			};
+			check();
+			const storage = await siteStorage(tab.page, command, check);
+			check();
+			return { storage };
+		}
 		if (action === "profile") {
 			const group = this.groups.get(conversation);
 			const tab = group?.active;
