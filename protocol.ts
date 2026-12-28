@@ -247,7 +247,7 @@ export const Command = union([
 	obj({ action: lit("mouse"), ...parameters.mouse }),
 	obj({ action: lit("scroll"), ...parameters.scroll }),
 	obj({ action: lit("evaluate"), ...parameters.evaluate }),
-	obj({ action: lit("diagnostics"), ...parameters.diagnostics }),
+	obj({ action: lit("diagnostics"), ...parameters.diagnostics, tab: opt(tab.tab) }),
 	obj({ action: lit("checks"), ...parameters.checks }),
 	obj({ action: lit("debug"), ...parameters.debug }),
 	obj({ action: lit("inspect"), ...parameters.inspect }),

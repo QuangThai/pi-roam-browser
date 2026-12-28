@@ -74,7 +74,7 @@ export function TabChecks({ tabs, active, human, run, onSend }: Props) {
 	}
 	return (
 		<>
-			<div className={styles.agentBody}>
+			<section className={styles.agentBody} aria-label="Tab checks" tabIndex={samples.length ? 0 : undefined}>
 				{samples.length ? (
 					<>
 						<div className={s.head}>
@@ -149,8 +149,8 @@ export function TabChecks({ tabs, active, human, run, onSend }: Props) {
 						))}
 					</>
 				)}
-			</div>
-			<div className={styles.devActions}>
+			</section>
+			<div className={`${styles.devActions} ${styles.agentActions}`}>
 				{notice && <output>{notice}</output>}
 				<small>
 					{human

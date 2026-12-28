@@ -182,10 +182,12 @@ function Results({
 	const [spaces, setSpaces] = useState<Workspace[]>([]);
 	const [failed, fail] = useState(false);
 	const dialog = useRef<HTMLDialogElement>(null);
+	const fromPreview = useRef<boolean | null>(null);
 	const input = useRef<HTMLInputElement>(null);
 	const id = useId();
 	useLayoutEffect(() => {
 		const node = dialog.current;
+		fromPreview.current ??= document.activeElement?.getAttribute("role") === "application";
 		node?.showModal();
 		input.current?.focus();
 		return () => node?.close();
@@ -259,6 +261,13 @@ function Results({
 	useLayoutEffect(() => {
 		document.getElementById(option)?.scrollIntoView?.({ block: "nearest" });
 	}, [option]);
+	function dismiss() {
+		const pane = dialog.current?.closest("[data-browser-pane]");
+		dialog.current?.close();
+		// Resize can replace the preview while the modal is open.
+		if (fromPreview.current) pane?.querySelector<HTMLElement>('[role="application"]')?.focus({ preventScroll: true });
+		show();
+	}
 	function choose(item: Item) {
 		dialog.current?.close();
 		show();
@@ -267,7 +276,7 @@ function Results({
 	}
 	const title = mode === "tabs" ? "Switch tabs" : "Command palette";
 	return (
-		<dialog className={s.palette} ref={dialog} aria-label={title} onCancel={() => show()}>
+		<dialog className={s.palette} ref={dialog} aria-label={title} onCancel={dismiss}>
 			<div className={s.head}>
 				<SearchIcon aria-hidden />
 				<input
@@ -277,8 +286,8 @@ function Results({
 					placeholder={mode === "tabs" ? "Find an open tab" : "Search browser"}
 					autoComplete="off"
 					spellCheck={false}
-					aria-expanded="true"
-					aria-controls={id}
+					aria-expanded={!!current}
+					aria-controls={current ? id : undefined}
 					aria-activedescendant={current ? option : undefined}
 					onChange={(e) => {
 						search(e.target.value);
@@ -288,7 +297,7 @@ function Results({
 						if (e.nativeEvent.isComposing) return;
 						if (e.key === "Escape") {
 							e.preventDefault();
-							show();
+							dismiss();
 							return;
 						}
 						if (!current) return;
@@ -302,47 +311,60 @@ function Results({
 						select(key(visible[(index + (e.key === "ArrowUp" ? -1 : 1) + visible.length) % visible.length]));
 					}}
 				/>
-				<IconAction label="Close palette" onClick={() => show()}>
+				<IconAction label="Close palette" onClick={dismiss}>
 					<CloseIcon />
 				</IconAction>
 			</div>
-			<div className={s.results} id={id} role="listbox" aria-label="Results">
-				{visible.map((item, i) => {
-					const Icon =
-						item.group === "Pi"
-							? AutoAwesomeIcon
-							: item.group === "History" || item.group === "Recent"
-								? HistoryIcon
-								: item.command
-									? BuildIcon
-									: PublicIcon;
-					return (
-						<div
-							key={key(item)}
-							role="option"
-							tabIndex={-1}
-							id={`${id}-${i}`}
-							aria-selected={index === i}
-							onMouseDown={(e) => e.preventDefault()}
-							onClick={() => choose(item)}
-							onKeyDown={(e) => {
-								if (e.key === "Enter") choose(item);
-							}}
-						>
-							{visible[i - 1]?.group !== item.group && <small>{item.group}</small>}
-							<div className={s.row}>
-								<Icon aria-hidden />
-								<span>{item.label}</span>
-								{item.hint && item.hint !== item.label && <kbd>{item.hint}</kbd>}
+			{current ? (
+				<div className={s.results} id={id} role="listbox" aria-label="Results">
+					{visible.map((item, i) => {
+						const Icon =
+							item.group === "Pi"
+								? AutoAwesomeIcon
+								: item.group === "History" || item.group === "Recent"
+									? HistoryIcon
+									: item.command
+										? BuildIcon
+										: PublicIcon;
+						return (
+							<div
+								key={key(item)}
+								role="option"
+								tabIndex={-1}
+								id={`${id}-${i}`}
+								aria-selected={index === i}
+								onMouseDown={(e) => e.preventDefault()}
+								onClick={() => choose(item)}
+								onKeyDown={(e) => {
+									if (e.key === "Enter") choose(item);
+								}}
+							>
+								{visible[i - 1]?.group !== item.group && <small>{item.group}</small>}
+								<div className={s.row}>
+									<Icon aria-hidden />
+									<span>{item.label}</span>
+									{item.hint && item.hint !== item.label && <kbd>{item.hint}</kbd>}
+								</div>
 							</div>
-						</div>
-					);
-				})}
-				{!current && (
-					<p>{mode === "tabs" && !query ? "No other open tabs." : "No matches. Try a shorter search."}</p>
-				)}
-			</div>
-			<footer>{failed ? "Some saved items are unavailable." : "↑ ↓ Navigate　 Enter Open　 Esc Close"}</footer>
+						);
+					})}
+				</div>
+			) : (
+				<div className={s.results}>
+					<p>
+						<output>
+							{mode === "tabs" && !query ? "No other open tabs." : "No matches. Try a shorter search."}
+						</output>
+					</p>
+				</div>
+			)}
+			<footer>
+				{failed
+					? "Some saved items are unavailable."
+					: current
+						? "↑ ↓ Navigate　 Enter Open　 Esc Close"
+						: "Esc Close"}
+			</footer>
 		</dialog>
 	);
 }

@@ -102,7 +102,7 @@ export function DevTools({
 	onAsk,
 	onPreview,
 }: DevToolsProps) {
-	const list = useRef<HTMLDivElement>(null);
+	const list = useRef<HTMLElement>(null);
 	const [review, setReview] = useState<{ text: string; id?: string }>();
 	const [paused, setPaused] = useState(false);
 	const [query, setQuery] = useState("");
@@ -209,7 +209,7 @@ export function DevTools({
 				)
 			) : (
 				<>
-					<div className={styles.filters}>
+					<div className={`${styles.filters} ${styles.logFilters}`}>
 						<input
 							type="search"
 							placeholder="Filter"
@@ -242,11 +242,10 @@ export function DevTools({
 						</IconAction>
 					</div>
 					{read?.requests?.length ? (
-						<div className={styles.filters}>
+						<div className={`${styles.filters} ${styles.facets}`}>
 							{fields.map((key) => (
 								<select
 									key={key}
-									style={{ flex: "1 1 0" }}
 									aria-label={`Filter by ${key}`}
 									value={facets[key]}
 									onChange={(e) => setFacets({ ...facets, [key]: e.target.value })}
@@ -262,9 +261,13 @@ export function DevTools({
 							))}
 						</div>
 					) : null}
-					<div
+					<section
 						ref={list}
 						className={styles.entries}
+						aria-label={
+							tool === "network" ? "Network requests" : tool === "errors" ? "Page errors" : "Console messages"
+						}
+						tabIndex={tool !== "network" && shown.length ? 0 : undefined}
 						onScroll={({ currentTarget: t }) => {
 							atEnd.current = t.scrollHeight - t.scrollTop - t.clientHeight < 8;
 						}}
@@ -291,8 +294,8 @@ export function DevTools({
 						) : (
 							<p>{entries?.length ? "No matching entries." : entries ? nothing[tool] : "Loading..."}</p>
 						)}
-					</div>
-					<div className={styles.devActions}>
+					</section>
+					<div className={`${styles.devActions} ${styles.toolActions}`}>
 						{notice && <output>{notice}</output>}
 						<small>
 							{shown.length} / {entries?.length ?? 0}
@@ -353,7 +356,7 @@ export function DevTools({
 function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLElement | null>, paused: boolean) {
 	const [read, setRead] = useState<Read>();
 	const key = `${tab}:${tool}`;
-	const load = useEffectEvent((panel: Panel) => run({ action: "diagnostics", panel }));
+	const load = useEffectEvent((panel: Panel, target: string) => run({ action: "diagnostics", panel, tab: target }));
 	useEffect(() => {
 		if (!isLog(tool) || paused) return;
 		const panel = tool;
@@ -363,7 +366,7 @@ function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLEl
 			// Pi keeps the pane mounted behind other tabs.
 			if (!document.hidden && list.current?.checkVisibility?.() !== false) {
 				try {
-					const { result, requestIds, requests } = await load(panel);
+					const { result, requestIds, requests } = await load(panel, tab);
 					const entries = Array.isArray(result) ? result.map(String) : [];
 					if (closed) return;
 					setRead((last) =>
@@ -387,6 +390,6 @@ function useEntries(tool: DevTool, tab: string, run: Run, list: RefObject<HTMLEl
 			closed = true;
 			clearTimeout(timer);
 		};
-	}, [tool, key, list, paused]);
+	}, [tool, key, list, paused, tab]);
 	return { read: read?.key === key ? read : undefined, reset: () => setRead({ key, entries: [] }) };
 }

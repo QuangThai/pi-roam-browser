@@ -70,46 +70,43 @@ export class SavedTabs {
 		if (!item) throw new Error("Workspace changed. Reopen the list and try again.");
 		return item;
 	}
-	async workspaces(
+	workspaces(
 		command: Extract<Command, { action: "workspaces" | "saveWorkspace" | "renameWorkspace" | "deleteWorkspace" }>,
 		snapshot?: Workspace["tabs"],
 	) {
-		await this.load();
-		const previous = this.data.workspaces ?? [];
-		if (command.action === "workspaces") return previous;
-		const ref = command.action === "saveWorkspace" ? command.replace : command;
-		const old = ref ? this.workspace(ref) : undefined;
-		const next = previous.filter((w) => w !== old);
-		if (command.action !== "deleteWorkspace") {
-			const name = command.name.trim();
-			if (!name || next.some((w) => w.name.toLowerCase() === name.toLowerCase()))
-				throw new Error("Choose a unique workspace name.");
-			const full = command.action === "saveWorkspace" ? command.full : old!.full;
-			const tabs = command.action === "saveWorkspace" ? snapshot : old!.tabs;
-			if (!tabs?.length || tabs.length > 50) throw new Error("Select 1 to 50 web tabs.");
-			const cleaned = tabs.map((t) => {
-				const page = web(t.url);
-				if (!page) throw new Error("Only HTTP and HTTPS pages can be saved.");
-				return { ...t, url: full ? page.href : page.origin + page.pathname };
-			});
-			next.unshift({
-				name,
-				full,
-				tabs: cleaned,
-				id: old?.id ?? randomUUID(),
-				revision: randomUUID(),
-				updated: Date.now(),
-			});
-		}
-		if (next.length > 30 || JSON.stringify(next).length > 1000000)
-			throw new Error("Workspace limit reached. Remove a workspace or select fewer tabs.");
-		this.data.workspaces = next;
-		await this.write();
-		if (!this.written) {
-			if (this.data.workspaces === next) this.data.workspaces = previous;
-			throw new Error("Could not save workspaces.");
-		}
-		return next;
+		return this.enqueue(async () => {
+			const previous = this.data.workspaces ?? [];
+			if (command.action === "workspaces") return previous;
+			const ref = command.action === "saveWorkspace" ? command.replace : command;
+			const old = ref ? this.workspace(ref) : undefined;
+			const next = previous.filter((w) => w !== old);
+			if (command.action !== "deleteWorkspace") {
+				const name = command.name.trim();
+				if (!name || next.some((w) => w.name.toLowerCase() === name.toLowerCase()))
+					throw new Error("Choose a unique workspace name.");
+				const full = command.action === "saveWorkspace" ? command.full : old!.full;
+				const tabs = command.action === "saveWorkspace" ? snapshot : old!.tabs;
+				if (!tabs?.length || tabs.length > 50) throw new Error("Select 1 to 50 web tabs.");
+				const cleaned = tabs.map((t) => {
+					const page = web(t.url);
+					if (!page) throw new Error("Only HTTP and HTTPS pages can be saved.");
+					return { ...t, url: full ? page.href : page.origin + page.pathname };
+				});
+				next.unshift({
+					name,
+					full,
+					tabs: cleaned,
+					id: old?.id ?? randomUUID(),
+					revision: randomUUID(),
+					updated: Date.now(),
+				});
+			}
+			if (next.length > 30 || JSON.stringify(next).length > 1000000)
+				throw new Error("Workspace limit reached. Remove a workspace or select fewer tabs.");
+			await this.persist({ ...this.data, workspaces: next }, "workspaces");
+			this.data.workspaces = next;
+			return next;
+		});
 	}
 	visit(conversation: string, value: string) {
 		if (!this.settings.remember) return;
@@ -122,72 +119,71 @@ export class SavedTabs {
 			...this.data.history.filter((item) => item.conversation !== conversation || item.url !== url),
 		].slice(0, 300);
 	}
-	async library(conversation: string, command: Command): Promise<Library> {
-		await this.load();
-		const data = this.data;
-		const previous = data.settings;
-		const sessions = this.conversations;
-		switch (command.action) {
-			case "bookmark": {
-				const url = web(command.url)?.href;
-				if (!url) throw new Error("Only web pages can be bookmarked.");
-				const rest = data.bookmarks.filter((b) => b.url !== url);
-				if (!command.remove && rest.length >= 200) throw new Error("Remove a bookmark first (200 maximum).");
-				data.bookmarks = command.remove ? rest : [{ url, title: command.title }, ...rest];
-				break;
-			}
-			case "forget":
-				data.history = data.history.filter(
-					(h) => h.conversation !== conversation || (command.url !== undefined && command.url !== h.url),
-				);
-
-				break;
-			case "preferences":
-				data.settings = command.settings;
-				if (!data.settings.restore) this.conversations = new Map();
-				break;
-			case "device": {
-				const name = command.device.name.trim();
-				if (!name) throw new Error("Enter a device name.");
-				const rest = data.devices.filter((d) => d.name.toLowerCase() !== name.toLowerCase());
-				if (!command.remove && rest.length >= 12) throw new Error("Remove a device first (12 maximum).");
-				data.devices = command.remove ? rest : [...rest, { ...command.device, name }];
-				break;
-			}
-		}
-		if (command.action !== "library") {
-			await this.write();
-			if (!this.written) {
-				if (command.action === "preferences" && data.settings === command.settings) {
-					data.settings = previous;
-					this.conversations = sessions;
+	library(conversation: string, command: Command): Promise<Library> {
+		return this.enqueue(async () => {
+			const data = { ...this.data };
+			const history = data.history;
+			switch (command.action) {
+				case "bookmark": {
+					const url = web(command.url)?.href;
+					if (!url) throw new Error("Only web pages can be bookmarked.");
+					const rest = data.bookmarks.filter((b) => b.url !== url);
+					if (!command.remove && rest.length >= 200) throw new Error("Remove a bookmark first (200 maximum).");
+					data.bookmarks = command.remove ? rest : [{ url, title: command.title }, ...rest];
+					break;
 				}
-				throw new Error("Could not save browser data.");
+				case "forget":
+					data.history = data.history.filter(
+						(h) => h.conversation !== conversation || (command.url !== undefined && command.url !== h.url),
+					);
+
+					break;
+				case "preferences":
+					data.settings = command.settings;
+					break;
+				case "device": {
+					const name = command.device.name.trim();
+					if (!name) throw new Error("Enter a device name.");
+					const rest = data.devices.filter((d) => d.name.toLowerCase() !== name.toLowerCase());
+					if (!command.remove && rest.length >= 12) throw new Error("Remove a device first (12 maximum).");
+					data.devices = command.remove ? rest : [...rest, { ...command.device, name }];
+					break;
+				}
 			}
-		}
-		return {
-			bookmarks: data.bookmarks,
-			settings: data.settings,
-			devices: data.devices,
-			history: data.history.filter((h) => h.conversation === conversation).map(({ url, time }) => ({ url, time })),
-		};
+			if (command.action !== "library") {
+				await this.persist(data, "browser data");
+				// Visits can arrive while the file is being replaced. Forget only entries
+				// that existed when the user requested deletion.
+				if (this.data.history !== history) {
+					const removed = new Set(history.filter((h) => !data.history.includes(h)));
+					data.history = this.data.history.filter((h) => !removed.has(h));
+				}
+				this.data = data;
+				if (!data.settings.restore) this.conversations.clear();
+			}
+			return {
+				bookmarks: data.bookmarks,
+				settings: data.settings,
+				devices: data.devices,
+				history: data.history
+					.filter((h) => h.conversation === conversation)
+					.map(({ url, time }) => ({ url, time })),
+			};
+		});
 	}
-	async workflows(command: Extract<Command, { action: "workflows" }>) {
-		await this.load();
-		const previous = this.data.workflows ?? [];
-		if (!command.save && !command.remove) return previous;
-		const name = command.save?.name ?? command.remove;
-		const next = previous.filter((w) => w.name !== name);
-		if (command.save) next.push(command.save);
-		if (next.length > 30 || JSON.stringify(next).length > 1000000)
-			throw new Error("Workflow library full. Remove a test first.");
-		this.data.workflows = next;
-		await this.write();
-		if (!this.written) {
-			if (this.data.workflows === next) this.data.workflows = previous;
-			throw new Error("Could not save workflows.");
-		}
-		return next;
+	workflows(command: Extract<Command, { action: "workflows" }>) {
+		return this.enqueue(async () => {
+			const previous = this.data.workflows ?? [];
+			if (!command.save && !command.remove) return previous;
+			const name = command.save?.name ?? command.remove;
+			const next = previous.filter((w) => w.name !== name);
+			if (command.save) next.push(command.save);
+			if (next.length > 30 || JSON.stringify(next).length > 1000000)
+				throw new Error("Workflow library full. Remove a test first.");
+			await this.persist({ ...this.data, workflows: next }, "workflows");
+			this.data.workflows = next;
+			return next;
+		});
 	}
 	private conversations = new Map<string, SavedTab[]>();
 	private loaded = false;
@@ -237,26 +233,40 @@ export class SavedTabs {
 		}
 	}
 
-	/** Failing to write only costs the tabs after a restart, so it never fails a browser action. */
+	// Serialize the read/modify/write operation, including automatic snapshots.
+	// A rejected edit must never be part of the next queued write.
+	private enqueue<T>(work: () => Promise<T>): Promise<T> {
+		const result = this.writing.then(() => this.load()).then(work);
+		this.writing = result.then(
+			() => {},
+			() => {},
+		);
+		return result;
+	}
+
 	write() {
 		if (!this.loaded) return this.writing;
+		// Background snapshots are best effort. Keep the last durable signature
+		// so a later snapshot can retry the same data.
+		return this.enqueue(() => this.persist(this.data, "browser data")).catch(() => {});
+	}
+
+	private async persist(data: Data, subject: string) {
 		const text = JSON.stringify({
-			...this.data,
-			tabs: [...this.conversations].map(([conversation, tabs]) => ({ conversation, tabs })),
+			...data,
+			tabs: data.settings.restore
+				? [...this.conversations].map(([conversation, tabs]) => ({ conversation, tabs }))
+				: [],
 		});
-		if (text !== this.written) {
+		if (text === this.written) return;
+		try {
+			await mkdir(dirname(this.file), { recursive: true });
+			// Renamed into place, so that a crash leaves the old file or the new one.
+			await writeFile(`${this.file}.new`, text, { mode: 0o600 });
+			await rename(`${this.file}.new`, this.file);
 			this.written = text;
-			this.writing = this.writing
-				.then(async () => {
-					await mkdir(dirname(this.file), { recursive: true });
-					// Renamed into place, so that a crash leaves the old file or the new one.
-					await writeFile(`${this.file}.new`, text, { mode: 0o600 });
-					await rename(`${this.file}.new`, this.file);
-				})
-				.catch(() => {
-					this.written = "";
-				});
+		} catch {
+			throw new Error(`Could not save ${subject}.`);
 		}
-		return this.writing;
 	}
 }

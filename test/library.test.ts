@@ -1,9 +1,74 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { SavedTabs } from "../saved-tabs.ts";
+
+test("failed library edits never leak into reads or a later successful snapshot", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "pi-library-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const file = join(root, "library.json");
+	const store = new SavedTabs(file);
+	await store.load();
+	store.visit("chat", "https://example.org/one");
+	const read = (source: SavedTabs) => source.library("chat", { action: "library" });
+	const original = await read(store);
+	await store.write();
+	await mkdir(`${file}.new`);
+	const device = {
+		action: "device",
+		device: { name: "Trail phone", width: 411, height: 844 },
+		remove: false,
+	} as const;
+	const rejected = [
+		store.library("chat", device),
+		store.library("chat", { action: "bookmark", url: "https://example.org", title: "Sample", remove: false }),
+		store.library("chat", { action: "forget" }),
+		store.library("chat", { action: "device", device: { ...device.device, name: "Tablet" }, remove: false }),
+		store.workspaces({ action: "saveWorkspace", name: "Review", full: false, selected: [] }, [
+			{ title: "Page", url: "https://example.org/" },
+		]),
+		store.workflows({
+			action: "workflows",
+			tab: "1",
+			save: { name: "Review", start: "https://example.org/", steps: [{ kind: "manual" }] },
+		}),
+	];
+	await Promise.all(rejected.map((operation) => assert.rejects(operation, /Could not save/)));
+	assert.deepEqual(await read(store), original);
+	await rmdir(`${file}.new`);
+	await store.library("chat", device);
+	const restarted = new SavedTabs(file);
+	assert.deepEqual(await read(restarted), { ...original, devices: [device.device] });
+	assert.deepEqual(await restarted.workspaces({ action: "workspaces" }), []);
+	assert.deepEqual(await restarted.workflows({ action: "workflows", tab: "1" }), []);
+});
+
+test("queued saves keep both edits and retry an identical failed snapshot", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "pi-library-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const file = join(root, "store.json");
+	const store = new SavedTabs(file);
+	await store.load();
+	const tabs = [{ id: "one", title: "Page", url: "https://example.org/" }];
+	store.set("chat", tabs);
+	await mkdir(`${file}.new`);
+	await store.write();
+	await rmdir(`${file}.new`);
+	await store.write();
+	const reopened = new SavedTabs(file);
+	await reopened.load();
+	assert.deepEqual(reopened.get("chat"), tabs);
+	const add = (name: string) =>
+		store.library("chat", { action: "device", device: { name, width: 390, height: 844 }, remove: false });
+	await Promise.all([add("First"), store.write(), add("Second")]);
+	const result = await new SavedTabs(file).library("chat", { action: "library" });
+	assert.deepEqual(
+		result.devices.map((d) => d.name),
+		["First", "Second"],
+	);
+});
 
 test("upgrades legacy tab files without losing tabs and excludes URL credentials from the library", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "pi-library-"));

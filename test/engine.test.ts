@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { BrowserContext } from "playwright";
 import type { BrowserState, Command } from "../protocol.ts";
+import type { Tab } from "../tab.ts";
 import { fixture } from "./fixture.ts";
 
 /** What a test reaches for inside the engine, to end its Chromium as a crash would. */
@@ -36,6 +37,26 @@ test("pane measurements resize automatic tabs without taking over or replacing a
 	assert.deepEqual((await human({ action: "state", pane })).state!.viewport, pane);
 	await run({ action: "switch", tab: first.active });
 	assert.equal((await human({ action: "state", pane })).state!.fitPane, false);
+});
+
+test("the first JPEG after resizing a static page matches the new input coordinates", async (t) => {
+	const { human, run, url, state, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await until(state, (snapshot) => !!snapshot.frame);
+	for (const width of [316, 896, 316, 896]) {
+		const pane = { width, height: 652 };
+		const resized = (await human({ action: "state", pane })).state!;
+		const snapshot = resized.frame ? resized : await until(state, (s) => !!s.frame);
+		assert.equal(snapshot.control, "idle");
+		assert.deepEqual(snapshot.viewport, pane);
+		const jpeg = Buffer.from(snapshot.frame!, "base64");
+		const marker = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+		assert.ok(marker >= 0, "Expected a baseline JPEG from Chromium");
+		assert.equal(jpeg.readUInt16BE(marker + 7), width);
+		assert.equal(jpeg.readUInt16BE(marker + 5), pane.height);
+	}
+	await run({ action: "mouse", event: "click", x: 20, y: 20 });
+	assert.equal(await evaluate("document.querySelector('#button').textContent"), "Done");
 });
 
 test("split view streams only the requested conversation's second tab without taking control", async (t) => {
@@ -171,6 +192,51 @@ test("tab metadata is reused only by viewers with the current conversation snaps
 	assert.equal((await poll(pinned.tabsVersion)).tabs.length, 2);
 });
 
+test("a dropped final scroll paint recovers with a matching JPEG after screencast backpressure", async (t) => {
+	const { run, url, state, engine, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	await run({ action: "new", url: `${url}two` });
+	const initial = await until(state, (s) => !!s.frame && s.scroll?.y === 0);
+	type Streaming = { projects: Map<string, { groups: Map<string, { active: Tab }> }> };
+	const tab = (engine as unknown as Streaming).projects.get("project")!.groups.get("main")!.active;
+	const session = (await tab.session)!;
+	// Hold ACKs while Chromium paints a burst, then let the page go completely
+	// idle after the scroll. No extra repaint should be needed for recovery.
+	const release = Promise.withResolvers<void>();
+	const send = session.send.bind(session);
+	let held = 0;
+	const gate = t.mock.method(session, "send", async (...args: Parameters<typeof send>) => {
+		if (args[0] === "Page.screencastFrameAck") {
+			held++;
+			await release.promise;
+		}
+		return send(...args);
+	});
+	try {
+		assert.equal(
+			await evaluate(`new Promise(resolve => {
+			let n = 0;
+			function paint() {
+				document.body.style.background = ++n % 2 ? "red" : "blue";
+				if (n < 12) requestAnimationFrame(paint);
+				else { scrollTo(0,320); resolve(scrollY); }
+			}
+			requestAnimationFrame(paint);
+		})`),
+			320,
+		);
+	} finally {
+		gate.mock.restore();
+		release.resolve();
+	}
+	t.diagnostic(`Delayed ${held} frame acknowledgements`);
+	const recovered = await until(state, (s) => !!s.frame && s.scroll?.y === 320);
+	assert.equal(recovered.active, initial.active);
+	assert.ok(recovered.revision > initial.revision);
+	assert.notEqual(recovered.frame, initial.frame);
+	assert.equal(await evaluate("scrollY"), 320);
+});
+
 test("tab groups and scroll survive restart, sleeping tabs and independent workspace copies", async (t) => {
 	const { url, run, human, state, engine, start, folder, evaluate } = await fixture(t);
 	await run({ action: "navigate", url });
@@ -186,10 +252,17 @@ test("tab groups and scroll survive restart, sleeping tabs and independent works
 	assert.equal(grouped.control, "idle");
 	const id = grouped.tabs[0].group!.id;
 	await human({ action: "collapseGroup", id, collapsed: true });
-	await evaluate("scrollTo(0,320)");
-	await until(state, (s) => s.scroll?.y === 320);
+	const requested = await evaluate("scrollTo(0,320); scrollY");
+	try {
+		await until(state, (s) => s.scroll?.y === 320);
+	} catch (error) {
+		t.diagnostic(`DOM scrollY after request: ${requested}, at failure: ${await evaluate("scrollY")}`);
+		throw error;
+	}
+	assert.equal(await evaluate("scrollY"), 320);
 	const selected = before.tabs.map(({ id, url }) => ({ id, url }));
 	const saved = (await human({ action: "saveWorkspace", name: "QA", full: false, selected })).workspaces![0];
+	assert.equal(saved.tabs[1].scroll?.y, 320);
 	await engine.close();
 	const next = start();
 	const again = (command: Command) =>
@@ -199,6 +272,7 @@ test("tab groups and scroll survive restart, sleeping tabs and independent works
 	assert.ok(restored.tabs.every((t) => t.group?.id === id && t.group.collapsed));
 	assert.equal((await again({ action: "evaluate", script: "scrollY" })).result, 320);
 	await again({ action: "restoreWorkspace", id: saved.id, revision: saved.revision });
+	assert.equal((await again({ action: "evaluate", script: "scrollY" })).result, 320);
 	const all = (await again({ action: "state" })).state!.tabs;
 	assert.equal(all.length, 4);
 	assert.equal(all[2].group?.id, all[3].group?.id);
@@ -207,6 +281,47 @@ test("tab groups and scroll survive restart, sleeping tabs and independent works
 	const final = (await again({ action: "state" })).state!.tabs;
 	assert.equal(final[0].group, undefined);
 	assert.equal(final[2].group?.name, "Review");
+});
+
+test("a tab switch during title collection returns the current active tab", async (t) => {
+	const { engine, run, human, url, state } = await fixture(t);
+	await run({ action: "navigate", url });
+	const first = (await state()).active;
+	await run({ action: "new", url: `${url}two` });
+	const context = await (engine as unknown as Inside).projects.get("project")!.context;
+	const page = context.pages().find((p) => p.url() === url)!;
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const title = page.title.bind(page);
+	t.mock.method(
+		page,
+		"title",
+		async () => {
+			started.resolve();
+			await release.promise;
+			return title();
+		},
+		{ times: 1 },
+	);
+	const pending = human({ action: "tabs" });
+	await started.promise;
+	try {
+		await human({ action: "switch", tab: first });
+	} finally {
+		release.resolve();
+	}
+	assert.equal(((await pending).result as BrowserState).active, first);
+});
+
+test("a clean shutdown before the first streamed frame keeps the live scroll offset", async (t) => {
+	const { url, run, evaluate, engine, start, folder } = await fixture(t);
+	await run({ action: "navigate", url });
+	assert.equal(await evaluate("scrollTo(0,320);scrollY"), 320);
+	await engine.close();
+	const next = start();
+	const scope = { folder, conversation: "main", project: "project", agent: false };
+	await next.run(scope, { action: "state" });
+	assert.equal((await next.run(scope, { action: "evaluate", script: "scrollY" })).result, 320);
 });
 
 test("tabs reopen after a restart as they were, each loading once it is used", async (t) => {
@@ -483,6 +598,19 @@ test("HTML export is owner-only, scoped to the selected element and strips form 
 	assert.doesNotMatch(html, /secret|private|hidden|onclick|data-token/);
 	await assert.rejects(human({ ...command, selector: "#wrong" }), /changed/);
 	await assert.rejects(human({ ...command, tab: "stale" }), /changed/);
+});
+
+test("a delayed diagnostics poll cannot read the next tab", async (t) => {
+	const { state, run, human, url } = await fixture(t);
+	await run({ action: "navigate", url });
+	const tab = (await state()).active;
+	await run({ action: "new", url: `${url}two` });
+	for (const panel of ["console", "network", "errors"] as const) {
+		await assert.rejects(human({ action: "diagnostics", panel, tab }), /selected tab changed/);
+	}
+	const current = (await state()).active;
+	const { result } = await human({ action: "diagnostics", panel: "console", tab: current });
+	assert.match(String(result), /loaded/);
 });
 
 test("clearing one diagnostics panel keeps the others and does not pause Pi", async (t) => {

@@ -44,6 +44,7 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput, d
 	const [tests, list] = useState<Workflow[]>([]);
 	const [library, browse] = useState(false);
 	const [draft, edit] = useState(() => fromRecording(url, recording));
+	const initialStart = useRef(draft.start);
 	const [original, select] = useState<Workflow>();
 	const [selected, choose] = useState<string[]>([]);
 	const [screen, view] = useState<Screen>("edit");
@@ -56,14 +57,18 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput, d
 	const [stopped, markStopped] = useState(false);
 	const next = useRef<(() => void) | null>(null);
 	const running = screen === "running";
-	const dirty = original ? JSON.stringify(draft) !== JSON.stringify(original) : !!draft.name || draft.steps.length > 0;
+	const dirty = original
+		? JSON.stringify(draft) !== JSON.stringify(original)
+		: !!draft.name || draft.steps.length > 0 || draft.start !== initialStart.current;
 	const queue = tests.filter((t) => selected.includes(t.name));
 	const total = queue.length * Math.max(1, sizes.length);
 	const failures = results.filter((r) => !r.passed);
 	function change(workflow?: Workflow, source: Capture[] = []) {
 		browse(false);
 		select(workflow);
-		edit(workflow ?? fromRecording(url, source));
+		const nextDraft = workflow ?? fromRecording(url, source);
+		initialStart.current = nextDraft.start;
+		edit(nextDraft);
 		view("edit");
 		fail("");
 		notify("");
@@ -292,7 +297,7 @@ export function Suite({ tab, url, run, recording, close, onSend, waitForInput, d
 							</div>
 						))}
 					</aside>
-					<section className={s.main} key={screen}>
+					<section className={s.main} key={screen} inert={screen === "edit" && busy}>
 						{screen === "edit" ? (
 							<>
 								<div className={s.fields}>

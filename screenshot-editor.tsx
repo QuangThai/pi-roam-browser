@@ -26,6 +26,10 @@ export function ScreenshotEditor({ source, apply, cancel, before }: Props) {
 	const [error, fail] = useState("");
 	const [busy, pending] = useState(false);
 	const [discard, confirm] = useState(false);
+	const keepEditing = useRef<HTMLButtonElement>(null);
+	useLayoutEffect(() => {
+		if (discard) keepEditing.current?.focus();
+	}, [discard]);
 	const drawing = useRef<{ id: number; mark: Mark } | null>(null);
 	const frame = useRef(0);
 	const active = useMemo(() => marks.slice(0, cursor), [marks, cursor]);
@@ -67,9 +71,10 @@ export function ScreenshotEditor({ source, apply, cancel, before }: Props) {
 		}
 	}, [image, region, active]);
 	const shortcut = useEffectEvent((e: KeyboardEvent) => {
-		if (busy) return;
+		if (busy || e.isComposing) return;
 		if (e.key === "Escape") {
 			e.preventDefault();
+			if (e.repeat) return;
 			if (cursor) confirm(!discard);
 			else cancel();
 			return;
@@ -184,7 +189,7 @@ export function ScreenshotEditor({ source, apply, cancel, before }: Props) {
 							: "Drag on the image to draw";
 	return (
 		<div className={s.editor}>
-			<div className={s.bar}>
+			<div className={s.bar} inert={discard || busy}>
 				<strong>Screenshot editor</strong>
 				<span className={s.space} />
 				<button type="button" disabled={!cursor || busy} onClick={() => move(-1)}>
@@ -202,7 +207,7 @@ export function ScreenshotEditor({ source, apply, cancel, before }: Props) {
 					))}
 				</select>
 			</div>
-			<div className={s.bar}>
+			<div className={s.bar} inert={discard || busy}>
 				{([...tools, "Pan"] as const).map((name) => (
 					<button
 						key={name}
@@ -219,7 +224,7 @@ export function ScreenshotEditor({ source, apply, cancel, before }: Props) {
 					</button>
 				))}
 			</div>
-			<div className={s.bar}>
+			<div className={s.bar} inert={discard || busy}>
 				{tool === "Crop" || tool === "Redact" || tool === "Pan" ? (
 					<span>{hint}</span>
 				) : (
@@ -288,9 +293,18 @@ export function ScreenshotEditor({ source, apply, cancel, before }: Props) {
 			)}
 			{error && <p role="alert">{error}</p>}
 			<div className={s.bar}>
-				<output>{discard ? "Discard edits?" : `${region.width} × ${region.height} · ${cursor} edits`}</output>
+				<output>
+					{discard
+						? "Discard edits?"
+						: `${region.width} × ${region.height} · ${cursor} ${cursor === 1 ? "edit" : "edits"}`}
+				</output>
 				<span className={s.space} />
-				<button type="button" disabled={busy} onClick={() => (cursor ? confirm(!discard) : cancel())}>
+				<button
+					ref={keepEditing}
+					type="button"
+					disabled={busy}
+					onClick={() => (cursor ? confirm(!discard) : cancel())}
+				>
 					{discard ? "Keep editing" : "Cancel"}
 				</button>
 				<button

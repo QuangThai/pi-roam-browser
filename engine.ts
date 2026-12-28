@@ -139,18 +139,27 @@ class Project {
 	async close() {
 		if (this.closing) return this.closing;
 		clearTimeout(this.timer);
-		const saved = this.save();
 		const context = this.context;
+		const groups = [...this.groups.values()];
+		// Capture live offsets before shutdown, even if no pane has started
+		// streaming. Read only active pages, in parallel with a bounded wait.
+		const positions = Promise.all(
+			groups.map(({ active }) =>
+				this.saved.settings.restore && active && !active.testView && !active.measuredSize
+					? active.liveScroll()
+					: undefined,
+			),
+		);
 		this.forget();
-		if (context) {
-			this.closing = context.then((value) => value.close());
-			try {
-				await this.closing;
-			} finally {
-				this.closing = undefined;
-			}
+		this.closing = positions.then(async (offsets) => {
+			for (const [i, group] of groups.entries()) this.snapshot(group, offsets[i]);
+			await Promise.all([this.saved.write(), context?.then((value) => value.close())]);
+		});
+		try {
+			await this.closing;
+		} finally {
+			this.closing = undefined;
 		}
-		await saved;
 	}
 
 	private forget() {
@@ -165,15 +174,24 @@ class Project {
 		this.context = undefined;
 	}
 
+	private snapshot({ opened, conversation, tabs, active }: Group, scroll?: SavedTab["scroll"]) {
+		if (!opened) return;
+		this.saved.set(
+			conversation,
+			tabs
+				.filter((tab) => tab.url)
+				.map((tab) => {
+					const saved = tab.save(tab === active);
+					if (scroll && tab === active) saved.scroll = scroll;
+					return saved;
+				}),
+		);
+	}
+
 	private save() {
 		clearTimeout(this.saving);
 		this.saving = undefined;
-		for (const [conversation, { opened, tabs, active }] of this.groups)
-			if (opened)
-				this.saved.set(
-					conversation,
-					tabs.filter((tab) => tab.url).map((tab) => tab.save(tab === active)),
-				);
+		for (const group of this.groups.values()) this.snapshot(group);
 		return this.saved.write();
 	}
 
@@ -309,9 +327,12 @@ class Project {
 	}
 
 	private async state(group: Group, since?: number, watch = false, knownTabs?: string): Promise<BrowserState> {
+		if (watch) await group.active?.watch();
+		await Promise.all(group.tabs.map((tab) => (tab instanceof Tab ? tab.refreshTitle(watch) : undefined)));
+		// A switch or close may finish during the asynchronous reads. Sample the
+		// active tab, tab order and frame together after all of them finish.
 		const active = group.active;
-		if (watch) await active?.watch();
-		const tabs: BrowserState["tabs"] = await Promise.all(group.tabs.map((tab) => tab.describe(watch)));
+		const tabs: BrowserState["tabs"] = group.tabs.map((tab) => tab.describe(watch));
 		if (watch && (!group.tabCache || !sameTabs(group.tabCache.tabs, tabs)))
 			group.tabCache = { version: randomUUID(), tabs };
 		const tabsVersion = watch ? group.tabCache?.version : undefined;
@@ -579,6 +600,9 @@ class Project {
 			if (!group || chosen.length !== command.selected.length)
 				throw new Error("The selected tabs changed. Review them again.");
 			const active = chosen.find((t) => t === group.active) ?? chosen[0];
+			const position = active instanceof Tab ? await active.liveScroll() : undefined;
+			if (this.groups.get(conversation) !== group || chosen.some((tab) => !group.tabs.includes(tab)))
+				throw new Error("The selected tabs changed. Review them again.");
 			const snapshot = chosen.map((t) => {
 				const saved = t.save(t === active);
 				if (saved.url !== selected.get(t.id)) throw new Error("A selected page changed. Review the tabs again.");
@@ -589,7 +613,7 @@ class Project {
 					pinned: saved.pinned,
 					group: saved.group,
 					viewport: saved.viewport,
-					scroll: saved.scroll,
+					scroll: t === active ? (position ?? saved.scroll) : saved.scroll,
 				};
 			});
 			return { workspaces: await this.saved.workspaces(command, snapshot) };
@@ -741,22 +765,20 @@ class Project {
 		if (command.action === "state") {
 			if (group.active?.fitPane && !group.active.testView && command.pane) await group.active.resize(command.pane);
 			void group.active?.load();
-			const state = await this.state(group, command.since, true, command.knownTabs);
 			const request = command.reference;
-			if (request && request.tab !== state.active) {
-				const other = group.tabs.find((t) => t.id === request.tab);
-				// Watching a second surface never wakes a sleeping tab or changes the input target.
-				if (other instanceof Tab) {
-					other.inactiveSince = Date.now();
-					await other.watch().catch(() => {});
-					if (group.tabs.includes(other) && other !== group.active)
-						state.reference = {
-							tab: other.id,
-							revision: other.revision,
-							frame: other.revision !== request.since ? other.frame : undefined,
-						};
-				}
+			const other = request && group.tabs.find((t) => t.id === request.tab);
+			// Watching a second surface never wakes a sleeping tab or changes the input target.
+			if (other instanceof Tab && other !== group.active) {
+				other.inactiveSince = Date.now();
+				await other.watch().catch(() => {});
 			}
+			const state = await this.state(group, command.since, true, command.knownTabs);
+			if (request && other instanceof Tab && group.tabs.includes(other) && other.id !== state.active)
+				state.reference = {
+					tab: other.id,
+					revision: other.revision,
+					frame: other.revision !== request.since ? other.frame : undefined,
+				};
 			return { state };
 		}
 		if (command.action === "tabs") return { result: await this.state(group) };
@@ -816,7 +838,10 @@ class Project {
 			return { result };
 		}
 		if (
-			(command.action === "capture" || command.action === "elementHTML" || command.action === "clearLogs") &&
+			(command.action === "capture" ||
+				command.action === "elementHTML" ||
+				command.action === "clearLogs" ||
+				(command.action === "diagnostics" && command.tab !== undefined)) &&
 			command.tab !== tab.id
 		)
 			throw new Error("The selected tab changed. Try again.");

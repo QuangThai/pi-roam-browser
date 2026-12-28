@@ -20,7 +20,7 @@ import {
 	type SidePartProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { BROWSER_SWITCHES, Browser, BrowserToolsKind } from "./contract.ts";
 import { feedback, screenshotParts } from "./feedback.ts";
 import { messages } from "./messages.ts";
@@ -91,6 +91,16 @@ function Connected({ session, conversation }: { session: SessionId; conversation
 	const Attacher = files?.slot === "attach" ? files.component : undefined;
 	const [upload, setUpload] = useState<AttachReport>({ kind: "loading" });
 	const where = useMemo(() => ({ workspace: session, session, conversation }), [session, conversation]);
+	// Pending notifications from frame polls must not invalidate every tab action.
+	const run = useCallback(
+		async (command: Command): Promise<Reply> => {
+			if (!browser) throw new Error("Browser unavailable");
+			const result = await overlap((ctx) => browser.plain.run({ conversation, command }, ctx));
+			if (result.kind === "failed") throw new Error(result.error);
+			return JSON.parse(result.value);
+		},
+		[browser, conversation, overlap],
+	);
 	if (!browser) {
 		if (hold.kind === "loading") return null;
 		return (
@@ -104,12 +114,6 @@ function Connected({ session, conversation }: { session: SessionId; conversation
 				}
 			/>
 		);
-	}
-	const remote = browser.plain;
-	async function run(command: Command): Promise<Reply> {
-		const result = await overlap((ctx) => remote.run({ conversation, command }, ctx));
-		if (result.kind === "failed") throw new Error(result.error);
-		return JSON.parse(result.value);
 	}
 	async function send(annotations: Annotation[], message: string, file?: File) {
 		const channel = sender?.can.send;

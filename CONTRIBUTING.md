@@ -21,6 +21,15 @@ The tests use disposable profiles, loopback sites and a scripted model. They do 
 
 ## Verify a release
 
+Each E2E case starts its own disposable Pi Roam and Chromium. Run cases serially. In PowerShell, use the exact names in [the coverage guide](docs/e2e-coverage.md) to run a subset and clear the selector afterwards.
+
+```powershell
+$env:PI_BROWSER_SCENARIOS = "recovery,split"
+try { npm run test:e2e } finally { Remove-Item Env:PI_BROWSER_SCENARIOS }
+```
+
+On failure, inspect the printed path under `shots/failures`. Keep artifacts local. A complete release run rejects a scenario selector and refuses to update visual baselines.
+
 Keep the version in `package.json`, `package-lock.json`, `plugin.json`, `plugin.ts` and the changelog in sync. Run `npm run check`, `npm test`, `npm run test:page` and `npm run test:release`. The release command needs tar. It checks the archive contents, installs locked runtime dependencies in a temporary directory and runs the browser E2E suite against the extracted plugin. A successful run writes the tested source archive and its SHA-256 checksum to `dist/`. The archive excludes local profiles, screenshots, development tools and dependencies.
 
 This fork keeps npm publishing disabled. Install from the Git source as described in the README. The upstream npm package belongs to the original project.

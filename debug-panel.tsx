@@ -91,7 +91,8 @@ export function DebugPanel({ tab, human, revision, run, onSend }: Props) {
 		base.viewport.height === current.viewport.height;
 	return (
 		<>
-			<div className={styles.entries}>
+			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the scan independently. */}
+			<section className={styles.entries} aria-label="Debug scan" tabIndex={0}>
 				{error && <p role="alert">{error}</p>}
 				{current && base && (
 					<>
@@ -116,7 +117,7 @@ export function DebugPanel({ tab, human, revision, run, onSend }: Props) {
 					</>
 				)}
 				{busy && <p>Scanning current page…</p>}
-			</div>
+			</section>
 			<div className={styles.devActions}>
 				{sent && <output>Sent to Pi. Follow the investigation in chat.</output>}
 				<Button density="compact" hierarchy="secondary" disabled={busy} onClick={() => void scan()}>

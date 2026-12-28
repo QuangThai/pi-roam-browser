@@ -81,6 +81,7 @@ export async function session(server: TestServer, url: string, demoClick = false
 		},
 		context,
 	);
+	const token = await signIn(server);
 	return server.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const { workspace: project } = await makeWorkspace(
@@ -100,6 +101,15 @@ export async function session(server: TestServer, url: string, demoClick = false
 			},
 			ctx,
 		);
+		return {
+			token,
+			path: targetPath([pi, project, workspace], { kind: "workspace", workspace }, { kind: "app", app: CodingApp }),
+		};
+	}, context);
+}
+export async function signIn(server: TestServer) {
+	const user = await owner(server, context);
+	return server.host.root(async (ctx) => {
 		const { token } = await (await ctx.get(SignIns, {})).issue(
 			{
 				person: user.person,
@@ -111,9 +121,6 @@ export async function session(server: TestServer, url: string, demoClick = false
 			},
 			ctx,
 		);
-		return {
-			token,
-			path: targetPath([pi, project, workspace], { kind: "workspace", workspace }, { kind: "app", app: CodingApp }),
-		};
+		return token;
 	}, context);
 }

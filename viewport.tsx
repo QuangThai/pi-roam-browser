@@ -34,16 +34,23 @@ export function Viewport({ manage, state, act, scale, zoom, onZoom }: ViewportPr
 	const container = usePopupContainer();
 	const { width, height } = state.viewport;
 	const percent = Math.round((state.fitPane ? zoom : scale) * 100);
+	const dimensions = `${width} × ${height}`;
+	const zoomLabel = percent === 100 ? "" : `${percent}%`;
 	const step = zooms.indexOf(zoom);
 	return (
 		<Popover.Root popup={popup}>
 			<Popover.Trigger
-				render={<button type="button" className={styles.quiet} aria-label="Responsive mode" title="Page size" />}
+				render={
+					<button
+						type="button"
+						className={styles.quiet}
+						aria-label={`Responsive mode, ${dimensions}${zoomLabel ? ` ${zoomLabel}` : ""}`}
+						title="Page size"
+					/>
+				}
 			>
-				<span>
-					{width} × {height}
-				</span>
-				{percent !== 100 && <span>{percent}%</span>}
+				<span>{dimensions}</span>
+				{zoomLabel && <span>{zoomLabel}</span>}
 			</Popover.Trigger>
 			<Popover.Portal container={container}>
 				<Popover.Positioner side="top" align="end" sideOffset={6}>

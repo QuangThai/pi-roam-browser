@@ -22,7 +22,8 @@ function Results({ report }: { report: PerformanceReport }) {
 	const { recording: r } = report;
 	const peak = Math.max(1, ...(r?.framesPerSecond ?? []));
 	return (
-		<div className={styles.profile}>
+		// biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the metrics independently.
+		<section className={styles.profile} aria-label="Performance metrics" tabIndex={0}>
 			{r && (
 				<>
 					<strong>Animation frames per second</strong>
@@ -67,7 +68,7 @@ function Results({ report }: { report: PerformanceReport }) {
 				]}
 			/>
 			<small>Main document only. A dash means unavailable. Cached or cross-origin transfers may report zero.</small>
-		</div>
+		</section>
 	);
 }
 
@@ -120,7 +121,7 @@ export function PerformancePanel({
 				<p>Take a snapshot of this page or record five seconds of interaction without reloading.</p>
 			)}
 			{(report || notice) && !busy && (
-				<div className={styles.devActions}>
+				<div className={`${styles.devActions} ${styles.toolActions}`}>
 					{notice && <output>{notice}</output>}
 					{report && (
 						<>

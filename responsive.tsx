@@ -136,7 +136,9 @@ export function Responsive({ tab, devices, run, close, send }: Props) {
 			aria-label="Responsive preview"
 			onCancel={(e) => {
 				e.preventDefault();
-				if (!busy) close();
+				if (busy) return;
+				if (focus !== undefined) zoom(undefined);
+				else close();
 			}}
 		>
 			<header>
@@ -145,7 +147,7 @@ export function Responsive({ tab, devices, run, close, send }: Props) {
 					<CloseIcon />
 				</button>
 			</header>
-			<div className={ui.content}>
+			<div className={`${ui.content} ${ui.previewContent}`}>
 				<p>Select 2–4 sizes. The current page is resized briefly for each snapshot. Pi pauses until you resume.</p>
 				<Sizes
 					options={options}

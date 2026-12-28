@@ -8,6 +8,8 @@
 	min-height: 0;
 }
 .bar {
+	flex: none;
+	min-inline-size: 0;
 	margin: 0;
 	border: 0;
 	align-items: center;
@@ -38,10 +40,19 @@
 	width: 64px;
 	accent-color: var(--accent);
 }
+.actions {
+	display: flex;
+	gap: 4px;
+}
 .bar button:hover,
 .bar select:hover,
 .reference:hover .title {
 	background: var(--hover);
+}
+.bar :is(button, select, input):focus-visible,
+.reference:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
 }
 .bar button:disabled {
 	opacity: 0.5;
@@ -54,13 +65,17 @@
 }
 .split[data-layout="column"] {
 	flex-direction: column;
-	min-height: 300px;
+	min-height: 144px;
 }
 @container (max-width: 640px) {
 	.split[data-layout="auto"] {
 		flex-direction: column;
-		min-height: 300px;
+		min-height: 144px;
 	}
+}
+/* Let the live image fit its share when the previews stack. */
+.primary > [data-browser-view] {
+	min-height: 0;
 }
 .primary,
 .reference {

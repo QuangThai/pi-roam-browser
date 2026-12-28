@@ -114,7 +114,7 @@ function StorageList({ tab, url, run, area }: Props & { area: StorageArea }) {
 	}
 	return (
 		<>
-			<div className={styles.filters}>
+			<div className={`${styles.filters} ${styles.storageFilters}`}>
 				<input
 					type="search"
 					aria-label="Filter site data"
@@ -170,9 +170,9 @@ function StorageList({ tab, url, run, area }: Props & { area: StorageArea }) {
 					</div>
 				))}
 			</div>
-			<div className={styles.devActions}>
+			<div className={`${styles.devActions} ${styles.storageActions}`}>
 				<small className={styles.storageOrigin}>
-					{origin} · {view ? view.total : "…"} items
+					{origin} · {view ? view.total : "…"} {view?.total === 1 ? "item" : "items"}
 				</small>
 				{offset > 0 && (
 					<Button density="compact" hierarchy="tertiary" disabled={reading} onClick={() => move(offset - 50)}>

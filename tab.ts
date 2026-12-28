@@ -11,6 +11,20 @@ import { StylePreview } from "./style-preview.ts";
 export const viewport = { width: 1280, height: 800 };
 let revision = 0;
 
+// During a resize a scaled JPEG can arrive even after a correctly sized one.
+// Inspect only Chromium's header. Leave unfamiliar encodings to the viewer.
+function wrongFrameSize(data: string, size: Viewport) {
+	const header = Buffer.from(data.slice(0, 1024), "base64");
+	for (let i = 2; i + 9 <= header.length && header[i] === 0xff; ) {
+		const marker = header[i + 1];
+		if (marker === 0xc0 || marker === 0xc2)
+			return header.readUInt16BE(i + 5) !== size.height || header.readUInt16BE(i + 7) !== size.width;
+		if (marker === 0xda) break;
+		i += 2 + header.readUInt16BE(i + 2);
+	}
+	return false;
+}
+
 // Resolve icons in Chromium, never by sending a site's URL to the viewer or a favicon service.
 async function pageIcon() {
 	const link = document.querySelector<HTMLLinkElement>('link[rel~="icon" i]');
@@ -95,9 +109,32 @@ export class Tab {
 	inactiveSince = Date.now();
 	restoreScroll?: Point;
 	private fastUntil = 0;
+	private checkScrollAt = 0;
+	private checkingScroll = false;
 
 	interact() {
 		this.fastUntil = Date.now() + 1500;
+		if (this.session) this.checkScrollAt = Date.now() + 350;
+	}
+
+	// Chromium may drop the final paint while screencast ACKs are pending.
+	// Check once after the burst, only while watched. Never pair a DOM
+	// offset with an old JPEG. The next poll will request a fresh stream.
+	private async reconcileScroll() {
+		const scroll = this.scroll;
+		if (!scroll || this.checkingScroll) return;
+		this.checkScrollAt = 0;
+		this.checkingScroll = true;
+		try {
+			const position = await this.liveScroll();
+			if (!position || this.scroll !== scroll || this.checkScrollAt) return;
+			if (Math.round(scroll.x) !== position.x || Math.round(scroll.y) !== position.y) {
+				this.feedback.clearTarget();
+				this.stop();
+			}
+		} finally {
+			this.checkingScroll = false;
+		}
 	}
 
 	async snapshotForSleep() {
@@ -120,6 +157,7 @@ export class Tab {
 	readonly page: Page;
 	readonly logs: ReturnType<typeof diagnostics>;
 	private streamId = 0;
+	private retryingStream = false;
 	session?: Promise<CDPSession>;
 	timer?: NodeJS.Timeout;
 	frame?: string;
@@ -205,12 +243,15 @@ export class Tab {
 		if (!this.unloaded) this.title = await this.page.title().catch(() => "");
 	}
 
-	async describe(watch: boolean) {
+	async refreshTitle(watch: boolean) {
 		// A frame poll shouldn't ask every renderer for its title on every frame.
 		if (!watch || Date.now() >= this.nextTitle) {
 			this.nextTitle = Date.now() + 1000;
 			await this.readTitle();
 		}
+	}
+
+	describe(watch: boolean) {
 		const url = this.unloaded ? this.url : this.page.url();
 		return {
 			id: this.id,
@@ -237,6 +278,26 @@ export class Tab {
 			active: active || undefined,
 			viewport,
 		};
+	}
+
+	/** A workspace save or shutdown can precede the first streamed frame. */
+	async liveScroll() {
+		if (this.unloaded || this.arriving || this.failed || this.page.url() !== this.url) return;
+		const url = this.url;
+		let timer: NodeJS.Timeout | undefined;
+		try {
+			const position = await Promise.race([
+				this.page.evaluate(() => ({ x: Math.round(scrollX), y: Math.round(scrollY) })),
+				new Promise<undefined>((resolve) => {
+					timer = setTimeout(() => resolve(undefined), 1000);
+				}),
+			]);
+			if (this.url === url && this.page.url() === url) return position;
+		} catch {
+			// A navigating or closing page may only have a cached offset.
+		} finally {
+			clearTimeout(timer);
+		}
 	}
 
 	/** Loads a reopened tab's page. One that fails shows Chromium's error page, as it would after a reload. */
@@ -275,13 +336,11 @@ export class Tab {
 		const current = this.page.viewportSize();
 		if (current?.width === width && current.height === height) return;
 		this.feedback.clearTarget();
-		// The previous JPEG and scroll offset belong to the old coordinate space.
-		this.frame = undefined;
-		this.scroll = undefined;
+		// A live screencast can keep encoding at the old width even when CDP
+		// reports the new device size. Let the next watcher start a fresh stream.
+		this.stop();
 		this.revision = ++revision;
 		await this.page.setViewportSize({ width, height });
-		const session = await this.session;
-		await session?.send("Emulation.setVisibleSize", { width, height });
 	}
 
 	// Only encode frames for panes that are actively watching. CDP can keep
@@ -296,7 +355,27 @@ export class Tab {
 			if (streamId === this.streamId) this.session = undefined;
 			throw error;
 		});
-		await this.session;
+		try {
+			await this.session;
+			if (streamId === this.streamId) {
+				this.retryingStream = false;
+				if (this.checkScrollAt && Date.now() >= this.checkScrollAt) void this.reconcileScroll();
+			}
+		} catch (error) {
+			if (streamId !== this.streamId) return;
+			// A workflow may navigate while Chromium is attaching the new viewport's
+			// screencast. Keep the tab metadata alive and let the next poll reattach.
+			if (
+				!this.retryingStream &&
+				error instanceof Error &&
+				error.message.includes("Not attached to an active page") &&
+				!this.page.isClosed()
+			) {
+				this.retryingStream = true;
+				return;
+			}
+			throw error;
+		}
 	}
 
 	private async start(streamId: number) {
@@ -305,18 +384,31 @@ export class Tab {
 		// reports 390 px. Match the screencast surface to the input coordinate space.
 		try {
 			await session.send("Emulation.setVisibleSize", this.page.viewportSize() ?? viewport);
+			let pending = 0;
 			session.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
 				if (streamId !== this.streamId) return;
+				pending++;
+				if (pending > 1 || this.checkScrollAt || this.checkingScroll) this.checkScrollAt = Date.now() + 350;
 				// Backpressure at the source. A passive animation needn't encode at monitor refresh rate.
-				const ack = () => void session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
 				const delay = Date.now() < this.fastUntil ? 50 : 200;
 				setTimeout(() => {
-					if (streamId === this.streamId) ack();
+					if (streamId !== this.streamId) return;
+					void session
+						.send("Page.screencastFrameAck", { sessionId })
+						.catch(() => {})
+						.finally(() => {
+							pending--;
+						});
 				}, delay).unref();
 				const size = this.page.viewportSize();
 				// The native window can finish resizing after setVisibleSize and restore
 				// Chromium's minimum width. Correct the surface before showing that frame.
-				if (size && (metadata.deviceWidth !== size.width || metadata.deviceHeight !== size.height)) {
+				if (
+					size &&
+					(metadata.deviceWidth !== size.width ||
+						metadata.deviceHeight !== size.height ||
+						wrongFrameSize(data, size))
+				) {
 					void session.send("Emulation.setVisibleSize", size).catch(() => {});
 					return;
 				}
@@ -342,7 +434,9 @@ export class Tab {
 	}
 
 	stop() {
+		this.checkScrollAt = 0;
 		this.streamId++;
+		this.retryingStream = false;
 		clearTimeout(this.timer);
 		void this.session?.then((session) => session.detach()).catch(() => {});
 		this.session = undefined;

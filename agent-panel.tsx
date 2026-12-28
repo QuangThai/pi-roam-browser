@@ -37,6 +37,7 @@ export function AgentPanel({ tabs, active, initial, run, human, onSend }: Props)
 		}
 	}, [initial]);
 	const version = useRef(0);
+	const polling = useRef(false);
 	async function refresh(change: { readOnly?: boolean; clear?: boolean } = {}) {
 		const id = ++version.current;
 		const reply = await run({ action: "agentControl", ...change });
@@ -45,11 +46,15 @@ export function AgentPanel({ tabs, active, initial, run, human, onSend }: Props)
 		show(reply.agentLog ?? []);
 	}
 	const poll = useEffectEvent(async () => {
-		if (document.hidden || busy) return;
+		if (document.hidden || busy || polling.current) return;
+		polling.current = true;
+		const request = version.current + 1;
 		try {
 			await refresh();
 		} catch (error) {
-			say(String(error));
+			if (request === version.current) say(String(error));
+		} finally {
+			polling.current = false;
 		}
 	});
 	useEffect(() => {
@@ -57,6 +62,7 @@ export function AgentPanel({ tabs, active, initial, run, human, onSend }: Props)
 		const timer = setInterval(() => void poll(), 1500);
 		return () => {
 			clearInterval(timer);
+			polling.current = false;
 			version.current++;
 		};
 	}, []);
@@ -83,7 +89,7 @@ ${locked ? "Use only read-only browser tools. Do not change site or project data
 	}
 	return (
 		<>
-			<div className={styles.filters} style={{ flexWrap: "wrap" }}>
+			<div className={`${styles.filters} ${styles.agentModes}`}>
 				<button className={styles.choice} type="button" aria-pressed={mode === "task"} onClick={() => view("task")}>
 					Task
 				</button>
@@ -109,11 +115,16 @@ ${locked ? "Use only read-only browser tools. Do not change site or project data
 					Read-only
 				</label>
 			</div>
-			{mode === "checks" ? (
+			<div className={styles.checks} hidden={mode !== "checks"}>
 				<TabChecks tabs={tabs} active={active} human={human} run={run} onSend={onSend} />
-			) : (
+			</div>
+			{mode !== "checks" && (
 				<>
-					<div className={styles.agentBody}>
+					<section
+						className={styles.agentBody}
+						aria-label={activity ? "Agent activity" : "Task editor"}
+						tabIndex={activity && entries.length ? 0 : undefined}
+					>
 						{activity ? (
 							<>
 								{!entries.length && <small>No browser actions in this conversation yet.</small>}
@@ -157,8 +168,8 @@ ${locked ? "Use only read-only browser tools. Do not change site or project data
 								/>
 							</>
 						)}
-					</div>
-					<div className={styles.devActions}>
+					</section>
+					<div className={`${styles.devActions} ${styles.agentActions}`}>
 						{notice && <output>{notice}</output>}
 						<small>
 							{human

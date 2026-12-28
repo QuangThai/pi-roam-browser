@@ -4,14 +4,17 @@ import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-r
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { command } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { AgentPanel } from "../agent-panel.tsx";
 import { comparison, DebugPanel } from "../debug-panel.tsx";
 import { Inspector } from "../inspector.tsx";
+import { LibraryDialog } from "../library-dialog.tsx";
 import { RequestInspector } from "../network-inspector.tsx";
 import { BrowserPane } from "../pane.tsx";
 import { PerformancePanel } from "../performance-panel.tsx";
 import type { Annotation, BrowserState, Command, Reply } from "../protocol.ts";
 import { shortcuts } from "../shortcuts.ts";
 import { StoragePanel } from "../storage-panel.tsx";
+import { Suite } from "../suite.tsx";
 
 const facet = defineFacet((_host, self) => {
 	for (const shortcut of Object.values(shortcuts)) command(self, shortcut);
@@ -63,6 +66,7 @@ it("retains tab labels on frame-only updates and accepts a replacement tab list"
 });
 async function render(logs?: string[], saved?: Reply) {
 	const commands: Command[] = [];
+	const polls: Command[] = [];
 	const batches: { notes: Annotation[]; message: string }[] = [];
 	const state = { ...initial };
 	async function run(command: Command): Promise<Reply> {
@@ -83,6 +87,7 @@ async function render(logs?: string[], saved?: Reply) {
 				state.viewport = { width: command.width, height: command.height };
 				break;
 			case "diagnostics":
+				polls.push(command);
 				return { result: logs ?? [`entry: ${command.panel}`] };
 			case "inspect":
 				return { result: "<h1>Title</h1>" };
@@ -109,7 +114,7 @@ async function render(logs?: string[], saved?: Reply) {
 		fireEvent.pointerDown(surface, { clientX: x, clientY: y });
 		fireEvent.pointerUp(surface, { clientX: x2, clientY: y2 });
 	}
-	return { commands, batches, surface, select, state };
+	return { commands, batches, surface, select, state, polls };
 }
 
 async function click(name: string) {
@@ -165,11 +170,82 @@ it("records only with takeover, pauses for private text and waits for confirmati
 	await page.screen.findByText("Playback complete.");
 	assert.equal(recorded().length, 4);
 	await click("Remove step 2");
+	assert.equal(page.screen.queryByText("Playback complete."), null);
 	assert.ok(!page.screen.queryByText("Manual input"));
 	await click("Move step 2 up");
 	assert.match(page.screen.getAllByRole("listitem").find((item) => item.closest("ol"))?.textContent ?? "", /Tab/);
 	await click("Clear");
 	assert.ok(!page.screen.queryByText("Tab · input"));
+});
+
+it("lets a slow Agent read finish before polling again and preserves a failed task", async (t) => {
+	let tick: (() => void) | undefined;
+	const schedule = globalThis.setInterval;
+	t.mock.method(globalThis, "setInterval", (callback: () => void, ms: number, ...args: unknown[]) => {
+		if (ms === 1500) tick = callback;
+		return schedule(callback, ms, ...args);
+	});
+	const request = Promise.withResolvers<Reply>();
+	let reads = 0;
+	page.render(
+		<AgentPanel
+			tabs={initial.tabs}
+			active="1"
+			human={false}
+			run={async () => {
+				reads++;
+				return request.promise;
+			}}
+			onSend={async () => false}
+		/>,
+	);
+	await page.screen.findByLabelText("Browser task");
+	await waitFor(() => assert.ok(tick));
+	const initialReads = reads;
+	assert.ok(initialReads > 0);
+	assert.ok(tick);
+	tick();
+	tick();
+	assert.equal(reads, initialReads);
+	request.resolve({ agentReadOnly: true });
+	await page.screen.findByText(/Read-only browser tools for this project/);
+	await click("Review page");
+	await click("Send task");
+	await page.screen.findByText(/Could not send the task/);
+	assert.match((page.screen.getByLabelText("Browser task") as HTMLTextAreaElement).value, /accessibility/);
+});
+
+it("protects a start-only edit and blocks editor changes while saving", async () => {
+	stubDialogs();
+	const save = Promise.withResolvers<Reply>();
+	page.render(
+		<Suite
+			tab="1"
+			url={url}
+			recording={[]}
+			devices={[]}
+			close={() => assert.fail("unexpected close")}
+			onSend={async () => true}
+			waitForInput={async () => {}}
+			run={async (command) => (command.action === "workflows" && command.save ? save.promise : { workflows: [] })}
+		/>,
+	);
+	await waitFor(() =>
+		assert.equal((page.screen.getByLabelText("Close test suite") as HTMLButtonElement).disabled, false),
+	);
+	await page.user.type(page.screen.getByLabelText("Start URL"), "routes");
+	await click("Close test suite");
+	await page.screen.findByText("Discard unsaved changes?");
+	await click("Cancel");
+	assert.equal((page.screen.getByLabelText("Start URL") as HTMLInputElement).value, `${url}routes`);
+	await page.user.type(page.screen.getByLabelText("Test name"), "Routes");
+	await page.user.selectOptions(page.screen.getByLabelText("Add assertion"), "url");
+	await click("Save test");
+	assert.ok(page.screen.getByLabelText("Start URL").closest("[inert]"));
+	save.reject(new Error("Save unavailable"));
+	await page.screen.findByText(/Save unavailable/);
+	assert.equal(page.screen.getByLabelText("Start URL").closest("[inert]"), null);
+	assert.equal((page.screen.getByLabelText("Test name") as HTMLInputElement).value, "Routes");
 });
 
 it("stops subsequent steps on Stop and when leaving the recorder", async () => {
@@ -217,6 +293,10 @@ it("moves focus across browser tabs without switching until Enter", async () => 
 	assert.deepEqual(commands, []);
 	await page.user.keyboard("{Enter}");
 	assert.deepEqual(commands.at(-1), { action: "switch", tab: "2" });
+	state.active = "2";
+	await waitFor(() => assert.equal(other.getAttribute("aria-current"), "true"));
+	assert.equal(first.getAttribute("aria-current"), "false");
+	assert.ok(document.activeElement === other);
 });
 
 it("does not take over on hover; forwards scaled clicks, text, keys and scroll before explicit resume", async () => {
@@ -253,7 +333,12 @@ it("stages, edits and removes notes, then sends one batch with the selected regi
 	const { select, batches, commands } = await render();
 	await click("Annotate");
 	select(30, 40);
-	await page.user.type(await page.screen.findByLabelText("Comment"), "Remove this");
+	const draft = await page.screen.findByLabelText<HTMLTextAreaElement>("Comment");
+	await page.user.type(draft, "Remove this");
+	fireEvent.keyDown(draft, { key: "Escape", isComposing: true });
+	fireEvent.keyDown(draft, { key: "Enter", isComposing: true });
+	assert.equal(page.screen.getByLabelText("Comment"), draft);
+	assert.equal(draft.value, "Remove this");
 	await click("Save comment");
 	select(100, 110, 40, 60);
 	await page.user.type(await page.screen.findByLabelText("Comment"), "Update");
@@ -300,13 +385,14 @@ it("navigates local sites, rotates a mobile viewport and inspects without clicki
 	await waitFor(() =>
 		assert.ok(commands.some((c) => c.action === "navigate" && c.url === "http://localhost:4000/path")),
 	);
-	await click("Responsive mode");
+	const size = await page.screen.findByRole("button", { name: /^Responsive mode, \d+ × \d+/ });
+	await page.user.click(size);
 	await click("Mobile 390 × 844");
-	const size = await page.screen.findByRole("button", { name: "Responsive mode" });
 	await waitFor(() => assert.match(size.textContent ?? "", /^390 × 844/));
+	await page.screen.findByRole("button", { name: /^Responsive mode, 390 × 844/ });
 	await click("Rotate");
 	await waitFor(() => assert.match(size.textContent ?? "", /^844 × 390/));
-	await click("Responsive mode");
+	await page.user.click(await page.screen.findByRole("button", { name: /^Responsive mode, 844 × 390/ }));
 	await click("Developer tools");
 	await page.screen.findByText("entry: console");
 	await click("Network");
@@ -350,8 +436,17 @@ it("shows content dimensions and filters computed properties by value", async ()
 		/>,
 	);
 	await page.screen.findByText("h1#title");
+	await page.screen.findByRole("button", { name: "Copy selector: h1#title" });
+	assert.equal(page.screen.getByRole("region", { name: "Summary properties" }).tabIndex, 0);
 	await click("Box model");
-	await page.screen.findByText("90 × 50");
+	assert.equal((await page.screen.findByTitle("Content width × height")).textContent, "90 × 50");
+	assert.equal(page.screen.getByRole("region", { name: "Box measurements" }).tabIndex, 0);
+	await page.screen.findByRole("table", { name: /Content 90 × 50/ });
+	assert.deepEqual(
+		page.screen.getAllByRole("columnheader").map((el) => el.textContent),
+		["Layer", "top", "right", "bottom", "left"],
+	);
+	assert.equal(page.screen.getByRole("row", { name: "padding 4 4 4 4" }).children.length, 5);
 	await click("Computed");
 	const filter = await page.screen.findByLabelText("Filter computed styles");
 	fireEvent.change(filter, { target: { value: "FLEX" } });
@@ -364,9 +459,10 @@ it("shows content dimensions and filters computed properties by value", async ()
 });
 
 it("keeps frames and diagnostics tied to their tab when switching", async () => {
-	const { state, commands } = await render();
+	const { state, commands, polls } = await render();
 	await click("Developer tools");
 	await page.screen.findByText("entry: console");
+	assert.deepEqual(polls.at(-1), { action: "diagnostics", panel: "console", tab: "1" });
 	state.tabs = [...state.tabs, { id: "2", title: "Other", url: "https://example.com" }];
 	await click("Other");
 	assert.deepEqual(commands.at(-1), { action: "switch", tab: "2" });
@@ -432,6 +528,19 @@ it("leaves Pi at work while the address is read, and takes over once it is chang
 	assert.deepEqual(commands, [{ action: "takeover" }]);
 	await page.user.keyboard("{Escape}");
 	assert.equal(address.value, "localhost:3000");
+});
+
+it("returns from address editing to the preview without forwarding Escape or taking control", async () => {
+	const { surface, commands } = await render();
+	surface.focus();
+	await page.user.keyboard("{Control>}l{/Control}");
+	const field = page.screen.getByLabelText("Address");
+	assert.ok(document.activeElement === field);
+	fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+	assert.ok(document.activeElement === field);
+	await page.user.keyboard("{Escape}");
+	assert.ok(document.activeElement === surface);
+	assert.deepEqual(commands, []);
 });
 
 it("comments on the whole view and saves with Enter", async () => {
@@ -587,6 +696,42 @@ it("finds abbreviated commands, remembers a selection and stages AI review witho
 	assert.deepEqual(batches, []);
 });
 
+it("announces a failed device save and keeps the form ready to retry", async (t) => {
+	stubDialogs();
+	// Node's fetch FormData cannot read an HTML form. Use the fixture's DOM implementation.
+	const native = globalThis.FormData;
+	globalThis.FormData = document.defaultView!.FormData;
+	t.after(() => {
+		globalThis.FormData = native;
+	});
+	let attempts = 0;
+	page.render(
+		<LibraryDialog
+			initial="Devices"
+			tabs={initial.tabs}
+			tab={initial.tabs[0]}
+			close={() => {}}
+			visit={() => {}}
+			apply={() => {}}
+			run={async (command) => {
+				const library = { bookmarks: [], history: [], settings: { zoom: 100, restore: true, remember: true } };
+				if (command.action !== "device") return { library: { ...library, devices: [] } };
+				if (++attempts === 1) throw new Error("Could not save browser data.");
+				return { library: { ...library, devices: [command.device] } };
+			}}
+		/>,
+	);
+	const name = await page.screen.findByLabelText("Device name");
+	await page.user.type(name, "Trail phone");
+	await click("Save device");
+	assert.match((await page.screen.findByRole("alert")).textContent ?? "", /Could not save/);
+	assert.equal((name as HTMLInputElement).value, "Trail phone");
+	await click("Save device");
+	await page.screen.findByText("Device saved");
+	assert.equal(page.screen.queryByRole("alert"), null);
+	assert.equal(attempts, 2);
+});
+
 it("searches open tabs and saved pages together and previews a workspace before restoring", async () => {
 	stubDialogs();
 	const { surface, commands, state } = await render(undefined, {
@@ -658,6 +803,21 @@ it("keeps the reference frame across polls, swaps input targets and exits when t
 	assert.deepEqual(actions, [{ action: "takeover" }, { action: "switch", tab: "2" }]);
 	tabs = [second];
 	await waitFor(() => assert.ok(!page.screen.queryByLabelText("Reference tab")));
+});
+
+it("keeps an empty quick switcher inert and returns focus on Escape", async () => {
+	stubDialogs();
+	const { commands } = await render();
+	const preview = await page.screen.findByRole("application");
+	preview.focus();
+	await page.user.keyboard("{Alt>}q{/Alt}");
+	const input = await page.screen.findByRole("combobox", { name: "Switch tabs", expanded: false });
+	assert.equal(input.hasAttribute("aria-controls"), false);
+	assert.equal(page.screen.queryByRole("listbox"), null);
+	await page.screen.findByText("No other open tabs.");
+	await page.user.keyboard("{ArrowDown}{Enter}{Escape}");
+	assert.ok(document.activeElement === preview);
+	assert.deepEqual(commands, []);
 });
 
 it("switches tabs by keyboard without loading the saved library", async () => {
@@ -802,6 +962,10 @@ it("filters and pauses diagnostics, sends only the matches, and clears the selec
 	const { batches, commands } = await render(logs);
 	await click("Developer tools");
 	await page.screen.findByText("log: detail");
+	const messages = page.screen.getByRole("region", { name: "Console messages" });
+	page.screen.getByRole("button", { name: "Clear entries" }).focus();
+	await page.user.tab();
+	assert.equal(messages.ownerDocument.activeElement, messages);
 	await click("Pause");
 	await page.user.selectOptions(page.screen.getByLabelText("Filter by level"), "error");
 	await page.user.type(page.screen.getByLabelText("Filter entries"), "ICON");
@@ -814,6 +978,7 @@ it("filters and pauses diagnostics, sends only the matches, and clears the selec
 	assert.deepEqual(commands, []);
 	await click("Clear entries");
 	await page.screen.findByText("No console messages yet.");
+	assert.equal(messages.tabIndex, -1);
 	assert.deepEqual(commands, [{ action: "clearLogs", tab: "1", panel: "console" }]);
 	await click("Go live");
 	await page.screen.findByText("error: missing icon");
@@ -911,6 +1076,7 @@ it("hides editors for protected web storage and partitioned cookies", async () =
 		/>,
 	);
 	await page.screen.findByText(/Protected or too large/);
+	await page.screen.findByText(/· 1 item$/);
 	assert.ok(!page.screen.queryByRole("button", { name: "Edit" }));
 	await click("Cookies");
 	await page.screen.findByText(/HttpOnly.*SameSite=Lax.*Partitioned/);

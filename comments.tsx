@@ -83,9 +83,10 @@ export function Comments({
 						placeholder={draft.ask ? "Ask Pi about this element…" : "Describe the change…"}
 						defaultValue={draft.annotation.comment}
 						onKeyDown={(event) => {
+							// The IME owns Escape and Enter until composition ends.
+							if (event.nativeEvent.isComposing) return;
 							if (event.key === "Escape") onEdit(undefined);
-							// Enter also ends a word being composed, as in Vietnamese or Japanese.
-							if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+							if (event.key !== "Enter" || event.shiftKey) return;
 							event.preventDefault();
 							form.current?.requestSubmit();
 						}}

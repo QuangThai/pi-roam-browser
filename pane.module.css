@@ -7,6 +7,8 @@
 .pane {
 	--line: var(--semantic-color-border-secondary);
 	--meta: var(--semantic-typography-ui-tertiary);
+	--compact-control: 1.75rem;
+	--control-min: 1.5rem;
 	--gutter: 0.75rem;
 	--muted: var(--semantic-color-text-secondary);
 	--accent: var(--semantic-color-background-fill-primary-information);
@@ -57,7 +59,6 @@
 :is(.tabs, .panelHead, .zoom, .note) button:focus-visible,
 .quiet:focus-visible,
 .choice:focus-visible,
-.address input:focus-visible,
 :is(.compose, .files, .custom, .filters, .captureFoot, .libraryBody) :is(input, textarea, select):focus-visible,
 :is(.libraryRow, .identity) > button:first-child:focus-visible,
 .openBrowser:focus-visible {
@@ -121,6 +122,8 @@
 	visibility: hidden;
 }
 .address {
+	/* Resolve before a theme overrides the ring on focused text fields. */
+	--address-focus: var(--semantic-color-focus-ring);
 	flex: 1;
 	min-width: 0;
 	margin-inline: 4px;
@@ -142,6 +145,11 @@
 :is(.compose, .captureFoot, .files, .libraryBody, .filters) :is(input, textarea)::placeholder {
 	color: var(--muted);
 	opacity: 1;
+}
+.address input:focus {
+	box-shadow: inset 0 0 0 2px var(--address-focus);
+	outline: 2px solid var(--address-focus);
+	outline-offset: -2px;
 }
 .error {
 	justify-content: space-between;
@@ -290,6 +298,9 @@
 	}
 }
 @media (prefers-reduced-motion: reduce) {
+	.view {
+		transition: none;
+	}
 	.loading::before {
 		width: 100%;
 		animation: none;
@@ -421,7 +432,26 @@
 	background: color-mix(in srgb, var(--semantic-color-text-information) 20%, transparent);
 	box-shadow: inset 0 2px var(--semantic-color-text-information);
 }
+.checks:not([hidden]) {
+	display: contents;
+}
+.agentModes {
+	flex-wrap: wrap;
+}
+.agentBody:focus-visible,
+.agentActions button:focus-visible,
+.agentModes button:focus-visible,
+.agentBody button:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+.agentActions > button,
+.agentLock,
+.agentGoals button {
+	min-height: var(--compact-control);
+}
 .agentBody {
+	overscroll-behavior: contain;
 	padding: 0.625rem var(--gutter);
 	min-height: 5rem;
 	max-height: 13rem;
@@ -469,6 +499,25 @@
 }
 .agentGoals button:hover {
 	background: var(--hover);
+}
+@container (width < 27rem) {
+	.panel:has(.agentModes) {
+		max-height: min(60%, 28rem);
+	}
+	.agentBody textarea {
+		min-height: 7rem;
+	}
+	.devActions.agentActions {
+		--action-inset: var(--gutter);
+		justify-content: flex-end;
+		gap: 4px;
+	}
+	.agentActions :is(small, output) {
+		flex-basis: 100%;
+	}
+	.agentActions .space {
+		display: none;
+	}
 }
 .agentRow {
 	display: grid;
@@ -568,6 +617,11 @@
 	align-items: center;
 	padding: 6px var(--gutter);
 	border-bottom: 1px solid var(--line);
+}
+.storageRow button,
+.storageFilters > button,
+.storageActions > button {
+	min-height: var(--compact-control);
 }
 .storageInfo,
 .storageOrigin {
@@ -969,6 +1023,7 @@
 }
 
 .capture {
+	container-type: inline-size;
 	position: absolute;
 	inset: 0;
 	margin: auto;
@@ -1060,6 +1115,23 @@
 .captureActions {
 	display: flex;
 	gap: 6px;
+	justify-content: flex-end;
+}
+@container (max-width: 22rem) {
+	.capture .panelHead > button[aria-pressed] {
+		padding-inline: 4px;
+		font: var(--meta);
+		min-height: var(--compact-control);
+	}
+	.captureFoot {
+		padding: 8px;
+	}
+	.captureActions .space {
+		display: none;
+	}
+	.captureActions {
+		gap: 4px;
+	}
 }
 .openBrowser {
 	position: fixed;
@@ -1128,11 +1200,47 @@
 .filters button {
 	padding: 4px 6px;
 }
+.logFilters,
+.facets {
+	padding-block: 4px;
+}
+.logFilters :is(input, select, .quiet),
+.facets select {
+	height: auto;
+	min-height: var(--compact-control);
+}
+.facets {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	padding-inline: var(--gutter);
+}
+.facets select {
+	width: 100%;
+	max-width: none;
+}
+/* Keep room for the native arrow as well as the full filter label. */
+@container (width < 26rem) {
+	.facets {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		row-gap: 4px;
+	}
+}
 .devActions {
 	--action-inset: 8px;
 	padding-inline: var(--action-inset);
 	flex-wrap: wrap;
 	border-top: 1px solid var(--line);
+}
+.toolActions {
+	padding-block: 4px;
+}
+.toolActions > button {
+	min-height: var(--compact-control);
+}
+.entries:focus-visible,
+.toolActions > button:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
 }
 .devActions small,
 .identity span,
@@ -1178,13 +1286,43 @@
 	font: var(--meta);
 	font-variant-numeric: tabular-nums;
 }
-.properties {
+.inspectorTabs {
+	flex-wrap: wrap;
+}
+@container (width < 28rem) {
+	.inspectorTabs {
+		display: grid;
+		grid-template-columns: repeat(4, auto);
+		gap: 4px 2px;
+		padding: 4px;
+	}
+	.inspectorTabs .choice {
+		justify-content: center;
+		padding-inline: 2px;
+		min-height: var(--compact-control);
+		font: var(--meta);
+	}
+	.inspectorTabs input {
+		grid-column: 1 / -1;
+		width: 100%;
+	}
+}
+.profile:focus-visible,
+.propertyList:focus-visible,
+.boxModel:focus-visible,
+.declaration:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+.propertyList {
 	max-height: 11.25rem;
-	margin: 0;
-	padding: 6px var(--gutter);
 	overflow: auto;
 	overscroll-behavior: contain;
 	min-height: 54px;
+}
+.properties {
+	margin: 0;
+	padding: 6px var(--gutter);
 }
 .properties div {
 	display: grid;
@@ -1197,6 +1335,7 @@
 	color: var(--muted);
 }
 .declaration {
+	min-height: var(--control-min);
 	background: none;
 	border: 0;
 	padding: 0;
@@ -1215,6 +1354,42 @@
 	padding: 6px var(--gutter);
 	font: var(--semantic-typography-code-secondary);
 	text-align: center;
+}
+.boxValues {
+	display: none;
+}
+@container (width < 32rem) {
+	.boxModel > .boxLayer {
+		display: none;
+	}
+	.boxValues {
+		display: table;
+		width: 100%;
+		border-collapse: collapse;
+		table-layout: fixed;
+		overflow-wrap: anywhere;
+	}
+	.boxValues caption {
+		text-align: start;
+		padding-bottom: 4px;
+	}
+	.boxValues strong {
+		color: var(--semantic-color-text-information);
+	}
+	.boxValues th {
+		font: var(--meta);
+		color: var(--muted);
+		text-transform: capitalize;
+	}
+	.boxValues th:first-child {
+		width: 26%;
+		text-align: start;
+	}
+	.boxValues td,
+	.boxValues th {
+		padding: 2px 0;
+		border-bottom: 1px solid var(--line);
+	}
 }
 .boxLayer {
 	display: grid;
@@ -1276,6 +1451,10 @@
 	}
 }
 @container (max-width: 365px) {
+	.tabs > li[data-active]:not([data-pinned]) > button:first-child {
+		padding-inline-start: 6px;
+		gap: 4px;
+	}
 	.panel .panelHead > button[aria-pressed] {
 		padding-inline: 4px;
 		font: var(--meta);
@@ -1413,6 +1592,11 @@
 	display: block;
 	margin-top: 10px;
 	color: var(--semantic-color-text-information);
+}
+.libraryError {
+	margin-top: 10px;
+	color: var(--semantic-color-text-negative);
+	overflow-wrap: anywhere;
 }
 .libraryRow {
 	margin-top: 4px;
@@ -1562,7 +1746,7 @@
 	padding-inline-start: 0.5rem;
 }
 .panel .toolPicker > button[aria-pressed] {
-	min-height: 1.75rem;
+	min-height: var(--compact-control);
 	height: auto;
 	font: var(--meta);
 	padding-inline: 0.5rem;
@@ -1583,7 +1767,7 @@
 	}
 	.panel .toolPicker > button[aria-pressed] {
 		padding-inline: 2px;
-		min-height: 1.5rem;
+		min-height: var(--control-min);
 	}
 }
 @container (27rem <= width <= 41rem) {
@@ -1616,7 +1800,7 @@
 .panelHead > button[aria-pressed="true"] {
 	font-weight: var(--semantic-font-weight-ui-selected, 500);
 }
-.properties,
+.propertyList,
 .cssGrid {
 	scroll-padding-block: 0.5rem;
 }
@@ -1638,4 +1822,18 @@
 .input:focus-visible {
 	outline: 2px solid var(--semantic-color-focus-ring);
 	outline-offset: -2px;
+}
+
+/* Forced colors replace the fills that distinguish selection from keyboard focus. */
+@media (forced-colors: active) {
+	.tabs button[aria-current="true"] span,
+	.panelHead button[aria-pressed="true"],
+	.choice[aria-pressed="true"] {
+		text-decoration: underline 2px;
+		text-underline-offset: 3px;
+	}
+	.suggestions button[aria-selected="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
 }

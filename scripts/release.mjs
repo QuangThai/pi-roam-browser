@@ -10,6 +10,8 @@ const pkg = read("package.json");
 const lock = read("package-lock.json");
 const plugin = read("plugin.json");
 const version = pkg.version;
+assert.equal(process.env.PI_BROWSER_SCENARIOS, undefined, "Unset PI_BROWSER_SCENARIOS for a full release run");
+assert.notEqual(process.env.PI_BROWSER_VISUAL, "record", "Do not record references during release verification");
 assert.equal(pkg.name, "pi-roam-browser");
 assert.equal(pkg.private, true);
 assert.equal(plugin.name, "quangthai.browser");

@@ -1,4 +1,4 @@
-﻿import { Button } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import { useState } from "react";
 import { LiveCSS } from "./live-css.tsx";
 import styles from "./pane.module.css";
@@ -83,7 +83,7 @@ export function Inspector({ element, info, tab, run, onAsk, url, onPreview, onSe
 				<button
 					type="button"
 					title={`Copy selector: ${selector}`}
-					aria-label="Copy selector"
+					aria-label={`Copy selector: ${name}`}
 					onClick={() => void copy("selector")}
 				>
 					{name}
@@ -103,7 +103,7 @@ export function Inspector({ element, info, tab, run, onAsk, url, onPreview, onSe
 			) : (
 				<>
 					{extra && (
-						<div className={styles.filters} style={{ flexWrap: "wrap" }}>
+						<div className={`${styles.filters} ${styles.inspectorTabs}`}>
 							{["Summary", "Box model", "Computed", "DOM"].map((label) => (
 								<button
 									type="button"
@@ -135,32 +135,39 @@ export function Inspector({ element, info, tab, run, onAsk, url, onPreview, onSe
 					) : rows.length === 0 ? (
 						<p>No matching styles.</p>
 					) : (
-						<dl key={view} className={styles.properties}>
-							{rows.map(([label, value], index) => (
-								<div key={label}>
-									<dt>{label}</dt>
-									<dd>
-										{view === "Summary" && index < 2 && (
-											<i aria-hidden="true" style={{ backgroundColor: value }} />
-										)}
-										{view === "Computed" ? (
-											<button
-												type="button"
-												className={styles.declaration}
-												title={`Copy ${label}`}
-												onClick={() => void copyDeclaration(label, value)}
-											>
-												{value}
-											</button>
-										) : (
-											value
-										)}
-									</dd>
-								</div>
-							))}
-						</dl>
+						<section
+							key={view}
+							aria-label={`${view} properties`}
+							className={styles.propertyList}
+							tabIndex={view === "Computed" ? undefined : 0}
+						>
+							<dl className={styles.properties}>
+								{rows.map(([label, value], index) => (
+									<div key={label}>
+										<dt>{label}</dt>
+										<dd>
+											{view === "Summary" && index < 2 && (
+												<i aria-hidden="true" style={{ backgroundColor: value }} />
+											)}
+											{view === "Computed" ? (
+												<button
+													type="button"
+													className={styles.declaration}
+													title={`Copy ${label}`}
+													onClick={() => void copyDeclaration(label, value)}
+												>
+													{value}
+												</button>
+											) : (
+												value
+											)}
+										</dd>
+									</div>
+								))}
+							</dl>
+						</section>
 					)}
-					<div className={styles.devActions}>
+					<div className={`${styles.devActions} ${styles.toolActions}`}>
 						{notice && <output>{notice}</output>}
 						<Button density="compact" hierarchy="tertiary" onClick={() => void copy("CSS")}>
 							Copy CSS
@@ -192,16 +199,15 @@ function BoxModel({ css }: { css: Record<string, string> }) {
 		}
 		return Number(Math.max(0, size).toFixed(2));
 	}
-	let diagram = (
-		<strong title="Content width × height">
-			{dimension("width", ["left", "right"])} × {dimension("height", ["top", "bottom"])}
-		</strong>
-	);
-	for (const layer of ["padding", "border", "margin"]) {
+	const layers = ["padding", "border", "margin"];
+	const sides = ["top", "right", "bottom", "left"];
+	const content = `${dimension("width", ["left", "right"])} × ${dimension("height", ["top", "bottom"])}`;
+	let diagram = <strong title="Content width × height">{content}</strong>;
+	for (const layer of layers) {
 		diagram = (
 			<div className={styles.boxLayer} data-layer={layer}>
 				<span>{layer}</span>
-				{["top", "right", "bottom", "left"].map((side) => (
+				{sides.map((side) => (
 					<span key={side} style={{ gridArea: side }} title={`${layer} ${side}`}>
 						{edge(layer, side)?.replace(/px$/, "")}
 					</span>
@@ -211,9 +217,35 @@ function BoxModel({ css }: { css: Record<string, string> }) {
 		);
 	}
 	return (
-		<div className={styles.boxModel}>
+		// biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable diagram has no interactive descendants.
+		<section className={styles.boxModel} aria-label="Box measurements" tabIndex={0}>
 			{diagram}
+			<table className={styles.boxValues}>
+				<caption>
+					Content <strong>{content}</strong>
+				</caption>
+				<thead>
+					<tr>
+						<th scope="col">Layer</th>
+						{sides.map((side) => (
+							<th key={side} scope="col">
+								{side}
+							</th>
+						))}
+					</tr>
+				</thead>
+				<tbody>
+					{layers.map((layer) => (
+						<tr key={layer}>
+							<th scope="row">{layer}</th>
+							{sides.map((side) => (
+								<td key={side}>{edge(layer, side)?.replace(/px$/, "") ?? "—"}</td>
+							))}
+						</tr>
+					))}
+				</tbody>
+			</table>
 			<small>CSS pixels · {css["box-sizing"]}</small>
-		</div>
+		</section>
 	);
 }

@@ -285,6 +285,16 @@ dialog [data-comparing="true"][data-full] {
 .comparison output {
 	font-variant-numeric: tabular-nums;
 }
+.tolerance {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
+}
+.tolerance label {
+	flex: none;
+}
 .comparison input[type="range"] {
 	min-width: 0;
 	accent-color: var(--semantic-color-text-information);
@@ -454,7 +464,14 @@ dialog [data-comparing="true"][data-full] {
 	margin: 0;
 	font-variant-numeric: tabular-nums;
 }
-@media (max-width: 600px) {
+.problems .details {
+	flex-basis: 100%;
+	min-width: 0;
+}
+.previewContent {
+	container-type: inline-size;
+}
+@container (max-width: 37.5rem) {
 	.devices[data-count] {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 8px;
@@ -463,7 +480,7 @@ dialog [data-comparing="true"][data-full] {
 		grid-column: 1 / -1;
 	}
 }
-@media (max-width: 24rem) {
+@container (max-width: 24rem) {
 	.devices[data-count] {
 		grid-template-columns: minmax(0, 1fr);
 	}

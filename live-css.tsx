@@ -1,4 +1,4 @@
-﻿import { Button } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import styles from "./pane.module.css";
 import type { Inspection, Reply, StylePatch } from "./protocol.ts";
@@ -181,7 +181,7 @@ export function LiveCSS({ tab, selection, info, url, run, onSend, onPreview }: P
 					);
 				})}
 			</div>
-			<div className={styles.devActions}>
+			<div className={`${styles.devActions} ${styles.toolActions}`}>
 				<output>
 					{error ||
 						notice ||

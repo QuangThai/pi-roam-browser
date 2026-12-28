@@ -16,6 +16,8 @@ const { values } = parseArgs({
 		settings: { type: "boolean" },
 		checks: { type: "boolean" },
 		matrix: { type: "boolean" },
+		controls: { type: "boolean" },
+		core: { type: "boolean" },
 		theme: { type: "string" },
 		name: { type: "string", default: "pane" },
 	},
@@ -133,12 +135,12 @@ try {
 			await audit.screenshot({ path: join(out, `${values.name}-report-${width}.png`) });
 			await page.keyboard.press("Escape");
 		}
-	} else if (values.checks) {
+	} else if (values.checks || values.core) {
 		await page.getByRole("textbox", { name: "Message", exact: true }).fill("Open saved routes in a second tab");
 		await page.getByRole("button", { name: "Send", exact: true }).click();
 		await page.getByText("Routes ready", { exact: true }).waitFor();
 		await matrix(page);
-	} else if (values.matrix) await matrix(page);
+	} else if (values.matrix || values.controls) await matrix(page);
 	else await shots(page);
 	if (server.errors.length || server.pageErrors.length)
 		throw new AggregateError([...server.errors, ...server.pageErrors], "Pi Roam reported errors during screenshots");
@@ -168,7 +170,7 @@ async function shots(page: Page) {
 		}
 	}
 	await page.screenshot({ path: join(out, `${values.name}-agent-light.png`) });
-	const button = (name: string) => page.getByRole("button", { name, exact: true });
+	const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
 	await shoot("page");
 	await button("More browser actions").click();
 	await shoot("more");
@@ -245,23 +247,24 @@ async function shots(page: Page) {
 	});
 	await button("Resume").click();
 	await button("Take over").waitFor();
-	await button("Responsive mode").click();
+	const responsive = button(/^Responsive mode, \d+ × \d+/);
+	await responsive.click();
 	await shoot("viewport");
-	await button("Responsive mode").click();
+	await responsive.click();
 	await button("Annotate").click();
 	await screen.click();
 	await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Make this warmer");
 	await shoot("annotate");
 	await button("Cancel").click();
 	await button("Annotate").click();
-	await button("Responsive mode").click();
+	await responsive.click();
 	await button("Desktop 1280 × 800").click();
 	await page.waitForTimeout(400);
 	await shoot("desktop");
 	await button("Fit pane").click();
 	await button("Zoom out").click();
 	await button("Zoom out").click();
-	await button("Responsive mode").click();
+	await responsive.click();
 	await button("New tab").click();
 	await page.getByText("Open a page").waitFor();
 	// A look at the ports of this device takes a second.
@@ -343,7 +346,7 @@ async function matrix(page: Page) {
 		});
 	});
 	async function sweep(name: string) {
-		for (const width of [280, 320, 360, 420, 600, 900]) {
+		for (const width of [280, 320, 360, 390, 420, 480, 600, 768, 900, 1200]) {
 			await pane.evaluate((el, w) => {
 				el.style.width = `${w}px`;
 			}, width);
@@ -361,6 +364,37 @@ async function matrix(page: Page) {
 				]);
 				if (metrics[0] !== width || metrics[1] > width || metrics.slice(2).some((v) => v > 1))
 					throw new Error(JSON.stringify({ name, colorScheme, width, metrics }));
+				if (name === "task") {
+					const field = pane.getByLabel("Browser task");
+					const clipped = await field.evaluate((el) => {
+						const box = el.getBoundingClientRect();
+						const editor = el.closest("section")!.getBoundingClientRect();
+						return box.top < editor.top - 1 || box.bottom > editor.bottom + 1;
+					});
+					if (clipped) throw new Error(`Task field clipped at ${width} in ${colorScheme}`);
+				}
+				if (values.controls) {
+					const panel = pane.getByRole("region", { name: "Developer tools panel" });
+					const failures = await panel.evaluate((root) => {
+						const problems: string[] = [];
+						for (const el of root.querySelectorAll("button, select, input")) {
+							const label = el.getAttribute("aria-label") ?? el.textContent?.trim();
+							const box = el.getBoundingClientRect();
+							if (["Analyze", "Copy", "Send to Pi"].includes(label ?? "") && box.height < 24)
+								problems.push(`${label} is only ${box.height}px tall`);
+							if (el instanceof HTMLSelectElement && label !== "Filter by level") {
+								const context = document.createElement("canvas").getContext("2d")!;
+								const style = getComputedStyle(el);
+								context.font = [style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+								const text = context.measureText(el.selectedOptions[0].text).width;
+								const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+								if (room < text + 20) problems.push(`${label} lacks room for text and arrow`);
+							}
+						}
+						return problems;
+					});
+					if (failures.length) throw new Error(JSON.stringify({ name, width, colorScheme, failures }));
+				}
 				const target = name === "palette" ? pane.getByRole("dialog", { name: "Command palette" }) : pane;
 				if (
 					name === "palette" &&
@@ -376,9 +410,44 @@ async function matrix(page: Page) {
 			}
 		}
 	}
+	if (values.core) {
+		const address = pane.getByRole("combobox", { name: "Address" });
+		await pane.getByRole("application", { name: "Interactive browser" }).focus();
+		await page.keyboard.press("Control+l");
+		await address.fill("Saved routes");
+		await pane.getByRole("option", { name: /Saved routes/ }).waitFor();
+		await page.keyboard.press("ArrowDown");
+		await pane.getByRole("button", { name: "Resume" }).waitFor();
+		await pane.evaluate((el) => {
+			el.style.width = "320px";
+		});
+		await page.evaluate(() => document.fonts.ready);
+		const clipped = await pane
+			.locator("button[aria-current] span")
+			.evaluateAll((labels) =>
+				labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+			);
+		if (clipped.length) throw new Error(`Clipped tab titles at 320px: ${clipped.join(", ")}`);
+		await sweep("address");
+		await page.keyboard.press("Escape");
+		await pane.getByRole("listbox", { name: "Suggestions" }).waitFor({ state: "hidden" });
+		await sweep("tabs");
+		return;
+	}
+	if (values.controls) {
+		await pane.getByRole("button", { name: "Developer tools", exact: true }).click();
+		await pane.getByText("4 / 4", { exact: true }).waitFor();
+		await sweep("console");
+		await pane.getByRole("button", { name: "Network", exact: true }).click();
+		await pane.getByLabel("Filter by method").waitFor();
+		await sweep("network");
+		return;
+	}
 	if (values.checks) {
 		await pane.getByRole("button", { name: "Developer tools", exact: true }).click();
 		await pane.getByRole("button", { name: "Agent", exact: true }).click();
+		await pane.getByRole("button", { name: "Review page", exact: true }).click();
+		await sweep("task");
 		await pane.getByRole("button", { name: "Checks", exact: true }).click();
 		await pane.getByRole("button", { name: "Select all", exact: true }).click();
 		await sweep("selected");

@@ -236,7 +236,11 @@ export function Verify({ run, tab, url, viewport, devices, baseline, keep, send,
 									<div key={label}>
 										<dt>{label}</dt>
 										<dd data-warning={entries.length > 0}>{entries.length}</dd>
-										{!!entries.length && <pre>{entries.map(redact).join("\n")}</pre>}
+										{!!entries.length && (
+											<dd className={ui.details}>
+												<pre>{entries.map(redact).join("\n")}</pre>
+											</dd>
+										)}
 									</div>
 								))}
 							</dl>

@@ -21,7 +21,7 @@ import {
 	useCommandKeys,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, type RefObject, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { externalUrl, shortUrl, toUrl } from "./address.ts";
 import { IconAction, usePopupContainer } from "./controls.tsx";
 import type { DevTool } from "./devtools.tsx";
@@ -34,12 +34,21 @@ import gs from "./tab-groups.module.css";
 import type { Act, Run } from "./use-browser.ts";
 
 /** Pi's own row of tabs already names the pane, so the pages' tabs only take a row when there is a choice. */
-export function Tabs({ state, act, onNewTab, onGroup }: Pick<ToolbarProps, "state" | "act" | "onNewTab" | "onGroup">) {
+export const Tabs = memo(function Tabs({
+	tabs,
+	active,
+	act,
+	onNewTab,
+	onGroup,
+}: Pick<BrowserState, "tabs" | "active"> & Pick<ToolbarProps, "act" | "onNewTab" | "onGroup">) {
+	const state = { tabs, active };
 	const keys = useCommandKeys(shortcuts.newTab);
 	const strip = useRef<HTMLUListElement>(null);
 	const drag = useRef<string | undefined>(undefined);
-	const visible = state.tabs.filter((t) => !t.group?.collapsed || t.id === state.active || t.pinned);
-	const order = visible.map((t) => t.id).join(",");
+	const visible = tabs
+		.map((tab, index) => ({ tab, index }))
+		.filter(({ tab }) => !tab.group?.collapsed || tab.id === active || tab.pinned);
+	const order = visible.map(({ tab }) => tab.id).join(",");
 	useLayoutEffect(() => {
 		if (order && state.active)
 			strip.current
@@ -49,11 +58,8 @@ export function Tabs({ state, act, onNewTab, onGroup }: Pick<ToolbarProps, "stat
 	if (state.tabs.length < 2 && !state.tabs[0]?.pinned && !state.tabs[0]?.group) return null;
 	return (
 		<ul className={styles.tabs} ref={strip} aria-label="Browser tabs">
-			{visible.map((tab, visibleIndex) => (
-				<PageTab
-					key={tab.id}
-					{...{ state, act, index: state.tabs.indexOf(tab), visibleIndex, count: visible.length, drag, onGroup }}
-				/>
+			{visible.map(({ tab, index }, visibleIndex) => (
+				<PageTab key={tab.id} {...{ state, act, index, visibleIndex, count: visible.length, drag, onGroup }} />
 			))}
 			<li>
 				<IconAction label="New tab" keys={keys} onClick={onNewTab}>
@@ -62,7 +68,7 @@ export function Tabs({ state, act, onNewTab, onGroup }: Pick<ToolbarProps, "stat
 			</li>
 		</ul>
 	);
-}
+});
 
 function PageTab({
 	state,
@@ -73,7 +79,7 @@ function PageTab({
 	onGroup,
 	drag,
 }: {
-	state: BrowserState;
+	state: Pick<BrowserState, "tabs" | "active">;
 	act: Act;
 	index: number;
 	visibleIndex: number;
@@ -330,6 +336,7 @@ function Address({
 	input: RefObject<HTMLInputElement | null>;
 }) {
 	const [focused, setFocused] = useState(false);
+	const fromPreview = useRef(false);
 	const [draft, setDraft] = useState<string>();
 	const current = url === undefined || url === "about:blank" ? "" : url;
 	const [servers, setServers] = useState<LocalServer[]>([]);
@@ -441,7 +448,14 @@ function Address({
 					event.preventDefault();
 					event.currentTarget.focus();
 				}}
-				onFocus={() => setFocused(true)}
+				onFocus={(event) => {
+					const source = event.relatedTarget;
+					fromPreview.current =
+						source instanceof HTMLElement &&
+						source.matches('[role="application"]') &&
+						!!event.currentTarget.closest("[data-browser-pane]")?.contains(source);
+					setFocused(true);
+				}}
 				onBlur={() => {
 					setFocused(false);
 					select("");
@@ -465,8 +479,14 @@ function Address({
 						return;
 					}
 					if (event.key !== "Escape") return;
+					event.preventDefault();
+					event.stopPropagation();
 					setDraft(undefined);
-					event.currentTarget.blur();
+					const pane = event.currentTarget.closest<HTMLElement>("[data-browser-pane]");
+					const preview = fromPreview.current
+						? pane?.querySelector<HTMLElement>('[role="application"]')
+						: undefined;
+					(preview ?? pane)?.focus({ preventScroll: true });
 				}}
 			/>
 			{!!matches.length && (

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { BrowserState } from "../protocol.ts";
 import { SavedTabs } from "../saved-tabs.ts";
 import { fixture } from "./fixture.ts";
 
@@ -47,6 +48,24 @@ test("explicit workspaces outlive automatic restore and only keep optional URL c
 		reopened.workspaces({ ...command, name: "invalid", selected: [] }, [{ url: "file:///private", title: "Local" }]),
 		/HTTP/,
 	);
+});
+
+test("saving a workspace before the first frame preserves the current scroll position", async (t) => {
+	const { run, human, url, evaluate } = await fixture(t);
+	await run({ action: "navigate", url });
+	const { active } = (await run({ action: "tabs" })).result as BrowserState;
+	assert.equal(await evaluate("scrollTo(0,320); scrollY"), 320);
+	const [saved] = (
+		await human({
+			action: "saveWorkspace",
+			name: "Reading",
+			selected: [{ id: active, url }],
+			full: false,
+		})
+	).workspaces!;
+	assert.deepEqual(saved.tabs[0].scroll, { x: 0, y: 320 });
+	await human({ action: "restoreWorkspace", id: saved.id, revision: saved.revision });
+	assert.equal((await human({ action: "evaluate", script: "scrollY" })).result, 320);
 });
 
 test("project workspaces survive restart and reopen pinned and sleeping tabs without replacing current work", async (t) => {

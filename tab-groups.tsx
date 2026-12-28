@@ -26,26 +26,29 @@ export function GroupBar({
 	if (!items.length) return null;
 	return (
 		<div className={s.strip}>
-			{items.map((group) => (
-				<div key={group.id} className={s.chip} data-color={group.color}>
-					<button
-						type="button"
-						aria-expanded={!group.collapsed}
-						aria-label={`${group.collapsed ? "Expand" : "Collapse"} ${group.name}`}
-						onClick={() =>
-							void run({ action: "collapseGroup", id: group.id, collapsed: !group.collapsed }).catch((e) =>
-								error(String(e)),
-							)
-						}
-					>
-						<span>{group.name}</span> {tabs.filter((t) => t.group?.id === group.id).length}{" "}
-						{group.collapsed ? "›" : "⌄"}
-					</button>
-					<button type="button" aria-label={`Edit group ${group.name}`} onClick={() => edit(group)}>
-						•••
-					</button>
-				</div>
-			))}
+			{items.map((group) => {
+				const count = tabs.filter((t) => t.group?.id === group.id).length;
+				return (
+					<div key={group.id} className={s.chip} data-color={group.color}>
+						<button
+							type="button"
+							aria-expanded={!group.collapsed}
+							aria-label={`${group.collapsed ? "Expand" : "Collapse"} ${group.name} ${count} ${count === 1 ? "tab" : "tabs"}`}
+							onClick={() =>
+								void run({ action: "collapseGroup", id: group.id, collapsed: !group.collapsed }).catch((e) =>
+									error(String(e)),
+								)
+							}
+						>
+							<span>{group.name}</span> {count}
+							<span aria-hidden="true">{group.collapsed ? "›" : "⌄"}</span>
+						</button>
+						<button type="button" aria-label={`Edit group ${group.name}`} onClick={() => edit(group)}>
+							•••
+						</button>
+					</div>
+				);
+			})}
 		</div>
 	);
 }

@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [1.1.0]
+
+Includes the improvements listed under 1.1.0-rc.1 and the following fix.
+
+- Recover a stalled browser preview when Chromium omits the last scroll frame during a burst of paints. A watched tab checks the settled page position and obtains a fresh image if the frame is stale.
+
+## [1.1.0-rc.1]
+
+### Reliability and verification
+
+- Verify the installed package with independently runnable browser scenarios, including disposable restart, installer rollback, keyboard and theme checks. Retain the connected browser journey and save scoped failure diagnostics.
+- Keep the tab strip out of frame-only updates. Return focus to the preview when canceling address edits opened there. Distinguish the current tab, tool and selected suggestion in forced colors, and respect reduced motion for the browser control ring.
+- Publish library, workspace and workflow edits only after a successful file replacement. Announce save errors and keep device drafts available for retry. Capture active scroll positions at clean shutdown, synchronize tab snapshots after title reads and require three matching screenshots before reporting visual stability.
+- Recover from a transient screencast attachment failure when switching test viewports during navigation. Persistent errors and closed pages still surface.
+
+### Interface and accessibility
+
+- Keep multi-tab results when switching Agent views and allow keyboard scrolling in Activity, Checks and Debug. Give tasks more space in narrow panes. Protect unsaved start URLs, lock the test editor during saves and clear stale replay messages when editing steps.
+- Keep screenshot tools and confirmation actions together in narrow dialogs. Escape returns from enlarged previews and cancels pending settings confirmations first. Preserve annotation drafts during IME composition and improve keyboard focus and verification result semantics.
+- Fit box measurements and inspector controls into narrow panes. Improve keyboard access to properties and performance results, enlarge compact actions and keep diagnostic reads scoped to the selected tab.
+- Keep Split view actions reachable in short panes. Announce tab group counts and empty search results, restore preview focus on dismissal and read the selected page's scroll offset when saving a workspace.
+- Refresh the Chromium stream when the viewport changes and reject incorrectly scaled JPEGs. Show a clearer focus ring in the address bar, fit more of each tab title in narrow panes and announce viewport dimensions and zoom with the responsive control.
+- Keep Network filter names readable in narrow panes. Align log controls and enlarge the Analyze, Copy and Send to Pi targets. Use Tab to reach nonempty Console and Errors logs and scroll them with the keyboard.
+
 ## [1.0.0]
 
 - Show the plugin version in browser settings. Confirm disabling project-wide session restore and keep the previous settings and saved sessions if writing fails.

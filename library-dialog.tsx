@@ -28,24 +28,26 @@ function dimensions(size?: Viewport) {
 }
 export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit, apply }: Props) {
 	const dialog = useRef<HTMLDialogElement>(null);
+	const cancelRestore = useRef<HTMLButtonElement>(null);
+	const restoreField = useRef<HTMLInputElement>(null);
 	const [section, setSection] = useState(initial);
 	const [data, setData] = useState<Library>();
 	const [query, search] = useState("");
 	const [confirm, setConfirm] = useState(false);
-	const [notice, setNotice] = useState("");
+	const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
 	const [disabling, requestDisable] = useState<Preferences>();
 	const [pending, setPending] = useState(false);
 	async function update(command: Command) {
 		setPending(true);
-		setNotice("");
+		setNotice(undefined);
 		try {
 			const reply = await run(command);
 			if (!reply.library) throw new Error("Browser data unavailable.");
 			setData(reply.library);
-			if (command.action === "preferences") setNotice("Settings saved");
-			if (command.action === "device" && !command.remove) setNotice("Device saved");
+			if (command.action === "preferences") setNotice({ text: "Settings saved" });
+			if (command.action === "device" && !command.remove) setNotice({ text: "Device saved" });
 		} catch (reason) {
-			setNotice(String(reason));
+			setNotice({ text: String(reason), error: true });
 		} finally {
 			setPending(false);
 			setConfirm(false);
@@ -55,9 +57,35 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 	useEffect(() => {
 		const modal = dialog.current!;
 		modal.showModal();
+		modal.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
 		load();
 		return () => modal.close();
 	}, []);
+	useEffect(() => {
+		if (disabling) cancelRestore.current?.focus();
+	}, [disabling]);
+	function cancelDisable() {
+		if (restoreField.current) {
+			restoreField.current.checked = true;
+			restoreField.current.focus();
+		}
+		requestDisable(undefined);
+	}
+	function dismiss() {
+		const modal = dialog.current;
+		const pane = modal?.closest("[data-browser-pane]");
+		modal?.close();
+		close();
+		// Native dialog dismissal can restore a menu item during its exit
+		// animation. Return to the persistent trigger before that item unmounts.
+		if (
+			document.activeElement === document.body ||
+			document.activeElement === pane ||
+			document.activeElement?.matches('[role="menuitem"], [role="menu"]') ||
+			modal?.contains(document.activeElement)
+		)
+			pane?.querySelector<HTMLElement>('[aria-label="More browser actions"]')?.focus({ preventScroll: true });
+	}
 	const url = tab?.failed ?? tab?.url;
 	const page = url && /^https?:/i.test(url) && URL.canParse(url) ? new URL(url) : undefined;
 	if (page) page.username = page.password = "";
@@ -78,7 +106,9 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 			className={styles.library}
 			onCancel={(e) => {
 				e.preventDefault();
-				close();
+				if (disabling) cancelDisable();
+				else if (confirm) setConfirm(false);
+				else dismiss();
 			}}
 		>
 			<div className={styles.panelHead}>
@@ -92,14 +122,14 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 							requestDisable(undefined);
 							search("");
 							setConfirm(false);
-							setNotice("");
+							setNotice(undefined);
 						}}
 					>
 						{name}
 					</button>
 				))}
 				<span className={styles.space} />
-				<IconAction label="Close browser library" onClick={close}>
+				<IconAction label="Close browser library" onClick={dismiss}>
 					<CloseIcon />
 				</IconAction>
 			</div>
@@ -270,7 +300,7 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 						className={styles.preferences}
 						onChange={() => {
 							requestDisable(undefined);
-							setNotice("");
+							setNotice(undefined);
 						}}
 						onSubmit={(e) => {
 							e.preventDefault();
@@ -326,7 +356,7 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 							Remember browsing history
 						</label>
 						<label>
-							<input type="checkbox" name="restore" defaultChecked={data.settings.restore} />
+							<input ref={restoreField} type="checkbox" name="restore" defaultChecked={data.settings.restore} />
 							Restore open tabs
 						</label>
 						{disabling ? (
@@ -341,11 +371,8 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 										hierarchy="secondary"
 										density="compact"
 										disabled={pending}
-										onClick={(e) => {
-											const field = e.currentTarget.form?.elements.namedItem("restore");
-											if (field instanceof HTMLInputElement) field.checked = true;
-											requestDisable(undefined);
-										}}
+										ref={cancelRestore}
+										onClick={cancelDisable}
 									>
 										Cancel
 									</Button>
@@ -371,7 +398,14 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 					</form>
 				)}
 				{pending && !data && <p>Loading…</p>}
-				{notice && <output>{notice}</output>}
+				{notice &&
+					(notice.error ? (
+						<div className={styles.libraryError} role="alert">
+							{notice.text}
+						</div>
+					) : (
+						<output>{notice.text}</output>
+					))}
 			</div>
 		</dialog>
 	);

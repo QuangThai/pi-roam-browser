@@ -16,13 +16,17 @@ import { Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import { localServer, pluginRoot } from "./plugin-root.ts";
 
 it("runs browser tools through code mode, shows the conversation's pane and returns a JPEG to the agent", async (t) => {
+	const started = performance.now();
+	const checkpoint = (step: string) => t.diagnostic(`${step} after ${Math.round(performance.now() - started)}ms`);
 	const root = await pluginRoot(t);
 	const server = await testServer({ ...localServer, plugins: [root, TEST_MODEL_PROVIDER] }, context);
 	try {
+		checkpoint("Host ready");
 		const machine = await server.host.root(async (ctx) => {
 			const device = await ctx.get(OneThing, { kind: ThisDevice.name });
 			return ids.thing(await until(device.thing, (id) => id !== "", within("This device", ctx)), ThisDevice);
 		}, context);
+		checkpoint("Device registered");
 		const harness = await testHarness(
 			server,
 			{ plugins: [root], location: { machine, folder: ids.folder(server.home) } },
@@ -69,10 +73,12 @@ it("runs browser tools through code mode, shows the conversation's pane and retu
 				});
 			}, context);
 			assert.deepEqual([harness.errors, server.errors], [[], []]);
+			checkpoint("Scripted task verified");
 		} finally {
 			await harness.close(context);
 		}
 	} finally {
 		await server.close(context);
+		checkpoint("Host closed");
 	}
 });

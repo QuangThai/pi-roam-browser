@@ -128,17 +128,19 @@ export function Comparison({ before, after, delta, difference, threshold, onThre
 			</div>
 			{difference && (
 				<div className={ui.options}>
-					<label htmlFor={id}>Color tolerance</label>
-					<input
-						id={id}
-						type="range"
-						min={0}
-						max={50}
-						value={threshold}
-						aria-valuetext={`${threshold}%`}
-						onChange={(event) => onThreshold(Number(event.target.value))}
-					/>
-					<output>{threshold}%</output>
+					<div className={ui.tolerance}>
+						<label htmlFor={id}>Color tolerance</label>
+						<input
+							id={id}
+							type="range"
+							min={0}
+							max={50}
+							value={threshold}
+							aria-valuetext={`${threshold}%`}
+							onChange={(event) => onThreshold(Number(event.target.value))}
+						/>
+						<output>{threshold}%</output>
+					</div>
 					<Button
 						ref={toggle}
 						density="compact"

@@ -125,15 +125,17 @@ export function SplitView({ state, reference, choose, act, children }: Props) {
 					aria-valuetext={`${share}%`}
 					onChange={(e) => resize(Number(e.target.value))}
 				/>
-				<button type="button" onClick={() => reverse(!reversed)}>
-					Swap
-				</button>
-				<button type="button" disabled={!frame || !state.frame} onClick={freeze}>
-					Compare
-				</button>
-				<button type="button" aria-label="Exit split view" onClick={() => choose()}>
-					Exit
-				</button>
+				<div className={s.actions}>
+					<button type="button" onClick={() => reverse(!reversed)}>
+						Swap
+					</button>
+					<button type="button" disabled={!frame || !state.frame} onClick={freeze}>
+						Compare
+					</button>
+					<button type="button" aria-label="Exit split view" onClick={() => choose()}>
+						Exit
+					</button>
+				</div>
 			</fieldset>
 			<div className={s.split} data-layout={layout}>
 				<div className={s.primary} style={{ order: reversed ? 1 : 0, flexGrow: reversed ? 100 - share : share }}>

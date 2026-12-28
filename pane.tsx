@@ -8,7 +8,7 @@ import {
 	DrawIcon,
 	SearchIcon,
 } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readableError } from "./address.ts";
 import { AgentOverlay, activityLabel } from "./agent-overlay.tsx";
 import { AuditDialog } from "./audit-dialog.tsx";
@@ -78,9 +78,13 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	const [message, setMessage] = useState("");
 	const [sending, setSending] = useState(false);
 	const [editingGroup, editGroup] = useState<{ group?: TabGroup; tab?: string }>();
-	function onGroup(tab: string, create = false) {
-		editGroup({ tab, group: create ? undefined : state?.tabs.find((t) => t.id === tab)?.group });
-	}
+	const tabs = state?.tabs;
+	const onGroup = useCallback(
+		(tab: string, create = false) => {
+			editGroup({ tab, group: create ? undefined : tabs?.find((t) => t.id === tab)?.group });
+		},
+		[tabs],
+	);
 	const [workspace, chooseWorkspace] = useState<Workspace>();
 	const [task, setTask] = useState<{ text: string }>();
 	const [section, setSection] = useState<Section>();
@@ -223,10 +227,10 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 		setVisited({ tab: active, url });
 		act({ action: tab ? "navigate" : "new", url }, done);
 	}
-	function newTab() {
+	const newTab = useCallback(() => {
 		typeNext.current = true;
 		act({ action: "new" });
-	}
+	}, [act]);
 	const start = (
 		<Start
 			open={visit}
@@ -238,15 +242,18 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 	);
 	// Keep manually closed addresses only for the lifetime of this conversation view.
 	const [closed, setClosed] = useState<string[]>([]);
-	const manage: Act = (command, done) => {
-		if (command.action !== "close") return act(command, done);
-		const target = state?.tabs.find((t) => t.id === command.tab);
-		const address = target?.failed ?? target?.url;
-		act(command, (reply) => {
-			if (address && /^https?:/i.test(address)) setClosed((list) => [address, ...list].slice(0, 10));
-			done?.(reply);
-		});
-	};
+	const manage = useCallback<Act>(
+		(command, done) => {
+			if (command.action !== "close") return act(command, done);
+			const target = tabs?.find((t) => t.id === command.tab);
+			const address = target?.failed ?? target?.url;
+			act(command, (reply) => {
+				if (address && /^https?:/i.test(address)) setClosed((list) => [address, ...list].slice(0, 10));
+				done?.(reply);
+			});
+		},
+		[act, tabs],
+	);
 	const reopen = closed.length
 		? () => {
 				act({ action: "new", url: closed[0] });
@@ -285,7 +292,7 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 									close={() => editGroup(undefined)}
 								/>
 							)}
-							<Tabs onGroup={onGroup} state={state} act={manage} onNewTab={newTab} />
+							<Tabs onGroup={onGroup} tabs={state.tabs} active={state.active} act={manage} onNewTab={newTab} />
 							<Toolbar
 								onGroup={onGroup}
 								split={!!reference}

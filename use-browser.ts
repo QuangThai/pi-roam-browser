@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { BrowserState, Command, Reply, Viewport } from "./protocol.ts";
 
 export type Run = (command: Command) => Promise<Reply>;
@@ -130,41 +130,44 @@ export function useBrowser(run: Run) {
 	// Keep the initial down/up and subsequent typing in order across the takeover round trip.
 	const queue = useRef(Promise.resolve());
 	const move = useRef<{ command: Command }>(undefined);
-	const act: Act = (command, done, failed) => {
-		if (busyUntil.current <= performance.now()) wake.current();
-		busyUntil.current = performance.now() + 1200;
-		// Coalesce consecutive moves behind a slow round trip, never across a click or key.
-		const moving = command.action === "mouse" && command.event === "move";
-		if (moving && move.current) {
-			move.current.command = command;
-			return;
-		}
-		const entry = { command };
-		move.current = moving ? entry : undefined;
-		queue.current = queue.current
-			.then(async () => {
-				if (move.current === entry) move.current = undefined;
-				const command = entry.command;
-				if (moving && !human.current) return;
-				if (command.action !== "resume" && command.action !== "recorder" && !human.current) {
-					await run({ action: "takeover" });
-					human.current = true;
-				}
-				if (command.action === "takeover") return;
-				const load = loads.includes(command.action);
-				if (load) setLoading(true);
-				// What went wrong with one page says nothing about the next.
-				if (load || command.action === "switch" || command.action === "close") setError("");
-				try {
-					const reply = await run(command);
-					if (command.action === "resume") human.current = false;
-					done?.(reply);
-				} finally {
-					if (load) setLoading(false);
-				}
-			})
-			.catch((reason) => (failed ? failed(reason) : setError(String(reason))));
-	};
+	const act = useCallback<Act>(
+		(command, done, failed) => {
+			if (busyUntil.current <= performance.now()) wake.current();
+			busyUntil.current = performance.now() + 1200;
+			// Coalesce consecutive moves behind a slow round trip, never across a click or key.
+			const moving = command.action === "mouse" && command.event === "move";
+			if (moving && move.current) {
+				move.current.command = command;
+				return;
+			}
+			const entry = { command };
+			move.current = moving ? entry : undefined;
+			queue.current = queue.current
+				.then(async () => {
+					if (move.current === entry) move.current = undefined;
+					const command = entry.command;
+					if (moving && !human.current) return;
+					if (command.action !== "resume" && command.action !== "recorder" && !human.current) {
+						await run({ action: "takeover" });
+						human.current = true;
+					}
+					if (command.action === "takeover") return;
+					const load = loads.includes(command.action);
+					if (load) setLoading(true);
+					// What went wrong with one page says nothing about the next.
+					if (load || command.action === "switch" || command.action === "close") setError("");
+					try {
+						const reply = await run(command);
+						if (command.action === "resume") human.current = false;
+						done?.(reply);
+					} finally {
+						if (load) setLoading(false);
+					}
+				})
+				.catch((reason) => (failed ? failed(reason) : setError(String(reason))));
+		},
+		[run],
+	);
 	return {
 		waitForInput: () => queue.current,
 		reference,

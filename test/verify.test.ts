@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { type TestContext, test } from "node:test";
+import type { BrowserContext } from "playwright";
 import type { Command, Verification } from "../protocol.ts";
 import { delta, difference, newEntries } from "../visual-diff.ts";
 import { fixture } from "./fixture.ts";
@@ -127,6 +128,29 @@ test("a page that keeps moving is pictured in bounded time and reported as unsta
 	assert.equal(verification?.shots[0].stable, false);
 	assert.ok(Date.now() - start < 12_000);
 	assert.deepEqual((await state()).viewport, viewport);
+});
+
+test("one repeated frame during continued motion is not a stable verification", async (t) => {
+	const { engine, run, human, state } = await fixture(t);
+	const { url } = await site(t);
+	await run({ action: "navigate", url });
+	const { active: tab } = await state();
+	const { projects } = engine as unknown as { projects: Map<string, { context: Promise<BrowserContext> }> };
+	const page = (await projects.get("project")!.context).pages().find((p) => p.url() === url)!;
+	const capture = page.screenshot.bind(page);
+	let frame = 0;
+	t.mock.method(page, "screenshot", async (options: Parameters<typeof capture>[0]) => {
+		// Each visible state lasts two samples. Adjacent PNGs match once per pair.
+		await page.evaluate(
+			(n) => {
+				document.body.style.background = n % 2 ? "red" : "white";
+			},
+			Math.floor(frame++ / 2),
+		);
+		return capture(options);
+	});
+	const { verification } = await human({ action: "verify", tab, sizes: [phone] });
+	assert.equal(verification?.shots[0].stable, false);
 });
 
 test("a failed reload reports why and restores the viewport", async (t) => {

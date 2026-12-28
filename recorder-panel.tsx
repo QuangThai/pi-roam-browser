@@ -152,6 +152,7 @@ export function Recorder({ tab, act, run, listener, waitForInput, url, onSend, d
 		const rows = steps.slice();
 		const [row] = rows.splice(i, 1);
 		rows.splice(i + by, 0, row);
+		say("");
 		setSteps(rows);
 	}
 	if (suite)
@@ -284,7 +285,10 @@ export function Recorder({ tab, act, run, listener, waitForInput, url, onSend, d
 										type="button"
 										className={styles.quiet}
 										aria-label={`Remove step ${i + 1}`}
-										onClick={() => setSteps(steps.filter((s) => s.id !== step.id))}
+										onClick={() => {
+											say("");
+											setSteps(steps.filter((s) => s.id !== step.id));
+										}}
 									>
 										×
 									</button>

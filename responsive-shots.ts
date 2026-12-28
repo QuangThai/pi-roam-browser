@@ -112,16 +112,18 @@ function observe(page: Page) {
 	};
 }
 
-/** A lossless picture once two in a row are identical. A page that never stops moving gives its last one. */
+/** Require three matching samples. Vary the interval to avoid sampling periodic motion in lockstep. */
 async function settledPicture(page: Page, limit: number) {
 	const end = Date.now() + limit;
 	const take = () =>
 		page.screenshot({ type: "png", scale: "css", animations: "disabled", caret: "hide", timeout: 5000 });
 	let image = await take();
+	let matches = 0;
 	while (Date.now() < end) {
-		await page.waitForTimeout(150);
+		await page.waitForTimeout(matches ? 220 : 150);
 		const next = await take();
-		if (next.equals(image)) return { image, still: true };
+		matches = next.equals(image) ? matches + 1 : 0;
+		if (matches === 2) return { image, still: true };
 		image = next;
 	}
 	return { image, still: false };

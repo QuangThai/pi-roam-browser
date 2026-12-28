@@ -1,7 +1,7 @@
 import type { BrowserState } from "./protocol.ts";
 import type { Act } from "./use-browser.ts";
 
-export function tabActions(state: BrowserState, act: Act, index: number) {
+export function tabActions(state: Pick<BrowserState, "tabs" | "active">, act: Act, index: number) {
 	const tab = state.tabs[index];
 	const url = tab.failed ?? tab.url;
 	function closeGroup(right: boolean) {

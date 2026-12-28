@@ -84,6 +84,9 @@ dialog.audit {
 .notice {
 	flex-basis: 100%;
 }
+.audit footer button {
+	min-height: var(--compact-control);
+}
 .audit :is(button, select, summary):focus-visible {
 	outline: 2px solid var(--semantic-color-focus-ring);
 	outline-offset: 1px;
