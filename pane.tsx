@@ -273,7 +273,24 @@ export function BrowserPane({ run, send, conversation }: BrowserProps) {
 					data-browser-pane=""
 					data-fullscreen={fullscreen || undefined}
 				>
-					{!state ? (
+					{state?.manualLogin ? (
+						<div className={styles.empty} aria-live="polite">
+							<h3>Manual sign-in (Pi paused)</h3>
+							<p>
+								Use the {state.manualLogin === "chrome" ? "Google Chrome" : "Chromium"} window on the Pi host.
+								Close it to return here, then choose Resume when ready.
+							</p>
+						</div>
+					) : !state && connectionError.includes("Google Chrome is unavailable") ? (
+						<Empty
+							title="Google Chrome is unavailable"
+							text={error || "Check Chrome on the Pi host or return to your Chromium profile."}
+						>
+							<Button hierarchy="primary" onClick={() => act({ action: "switchEngine", engine: "chromium" })}>
+								Use Chromium
+							</Button>
+						</Empty>
+					) : !state ? (
 						<Setup
 							error={connectionError}
 							installation={installation}

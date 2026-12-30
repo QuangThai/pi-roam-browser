@@ -37,6 +37,36 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 	const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
 	const [disabling, requestDisable] = useState<Preferences>();
 	const [pending, setPending] = useState(false);
+	const [choice, choose] = useState<"chrome" | "chromium">();
+	const [login, confirmLogin] = useState(false);
+	const engine = data?.settings.engine ?? "chromium";
+	const switching = choice && choice !== engine;
+	const signInButton = useRef<HTMLButtonElement>(null);
+	const engineSelect = useRef<HTMLSelectElement>(null);
+	const cancelAction = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (login) cancelAction.current?.focus();
+	}, [login]);
+	function cancelActionRequest() {
+		const target = login ? signInButton : engineSelect;
+		choose(undefined);
+		confirmLogin(false);
+		setNotice(undefined);
+		requestAnimationFrame(() => target.current?.focus());
+	}
+	async function handoff() {
+		if (pending) return;
+		setPending(true);
+		setNotice(undefined);
+		try {
+			await run(switching ? { action: "switchEngine", engine: choice } : { action: "manualLogin", engine });
+			dismiss();
+		} catch (reason) {
+			setNotice({ text: String(reason), error: true });
+		} finally {
+			setPending(false);
+		}
+	}
 	async function update(command: Command) {
 		setPending(true);
 		setNotice(undefined);
@@ -106,7 +136,8 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 			className={styles.library}
 			onCancel={(e) => {
 				e.preventDefault();
-				if (disabling) cancelDisable();
+				if (login || switching) cancelActionRequest();
+				else if (disabling) cancelDisable();
 				else if (confirm) setConfirm(false);
 				else dismiss();
 			}}
@@ -119,6 +150,8 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 						aria-pressed={section === name}
 						onClick={() => {
 							setSection(name);
+							choose(undefined);
+							confirmLogin(false);
 							requestDisable(undefined);
 							search("");
 							setConfirm(false);
@@ -296,106 +329,185 @@ export function LibraryDialog({ initial, workspace, run, tab, tabs, close, visit
 					</>
 				)}
 				{data && section === "Settings" && (
-					<form
-						className={styles.preferences}
-						onChange={() => {
-							requestDisable(undefined);
-							setNotice(undefined);
-						}}
-						onSubmit={(e) => {
-							e.preventDefault();
-							const values = new FormData(e.currentTarget);
-							const size = String(values.get("size"));
-							const [width, height] = size.split(" × ").map(Number);
-							const settings = {
-								zoom: Number(values.get("zoom")),
-								restore: values.has("restore"),
-								remember: values.has("remember"),
-								viewport: size ? { width, height } : undefined,
-							};
-							if (data.settings.restore && !settings.restore) {
-								requestDisable(settings);
-								return;
-							}
-							void update({ action: "preferences", settings });
-						}}
-					>
-						<div className={styles.release}>
-							<small>Defaults for this project</small>
-							<small>Pi Roam Browser v{browserVersion}</small>
-						</div>
-						<label>
-							New tab size
-							<select name="size" defaultValue={current}>
-								<option value="">Fit pane</option>
-								{current && !sizes.some((s) => dimensions(s) === current) && (
-									<option value={current}>{current}</option>
-								)}
-								{sizes.map((s, i) => (
-									<option
-										key={`${i < data.devices.length ? "custom" : "preset"}-${s.name}`}
-										value={dimensions(s)}
-									>
-										{s.name} · {dimensions(s)}
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							Fit pane zoom
-							<select name="zoom" defaultValue={data.settings.zoom}>
-								{zooms.map((z) => (
-									<option key={z} value={Math.round(z * 100)}>
-										{Math.round(z * 100)}%
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							<input type="checkbox" name="remember" defaultChecked={data.settings.remember} />
-							Remember browsing history
-						</label>
-						<label>
-							<input ref={restoreField} type="checkbox" name="restore" defaultChecked={data.settings.restore} />
-							Restore open tabs
-						</label>
-						{disabling ? (
-							<div className={styles.restoreWarning}>
-								<small role="alert">
-									Turning off restore clears saved tabs, pins and groups in every conversation in this project.
-									Open tabs and named workspaces stay available.
-								</small>
-								<div>
+					<>
+						<div className={styles.preferences}>
+							<div className={styles.release}>
+								<small>Defaults for this project</small>
+								<small>Pi Roam Browser v{browserVersion}</small>
+							</div>
+							<label>
+								Browser engine
+								<select
+									disabled={pending || !!disabling}
+									ref={engineSelect}
+									value={choice ?? engine}
+									onChange={(e) => {
+										choose(e.target.value === "chrome" ? "chrome" : "chromium");
+										confirmLogin(false);
+										setNotice(undefined);
+									}}
+								>
+									<option value="chromium">Chromium</option>
+									<option value="chrome">Google Chrome</option>
+								</select>
+							</label>
+							{switching || login ? (
+								<div className={styles.restoreWarning}>
+									<small aria-live="polite">
+										{switching
+											? "This browser uses a separate project profile. Sign-ins stay in the original browser."
+											: "A blank window will open on the Pi host using the current project profile. Enter the site address there. Close the window when finished."}{" "}
+										Tabs will reload and unsaved edits may be lost. Pi stays paused until you resume.
+									</small>
+									<div>
+										<Button
+											type="button"
+											density="compact"
+											hierarchy="secondary"
+											disabled={pending}
+											ref={cancelAction}
+											onClick={cancelActionRequest}
+										>
+											Cancel
+										</Button>
+										<Button
+											type="button"
+											density="compact"
+											hierarchy="primary"
+											disabled={pending}
+											onClick={() => void handoff()}
+										>
+											{pending ? "Opening..." : switching ? "Switch browser" : "Open sign-in window"}
+										</Button>
+									</div>
+								</div>
+							) : (
+								<div className={styles.release}>
+									<small>Separate project profile</small>
 									<Button
 										type="button"
+										density="compact"
 										hierarchy="secondary"
-										density="compact"
-										disabled={pending}
-										ref={cancelRestore}
-										onClick={cancelDisable}
-									>
-										Cancel
-									</Button>
-									<Button
-										type="button"
-										hierarchy="primary"
-										density="compact"
-										disabled={pending}
+										ref={signInButton}
+										disabled={pending || !!disabling}
 										onClick={() => {
-											requestDisable(undefined);
-											void update({ action: "preferences", settings: disabling });
+											confirmLogin(true);
+											setNotice(undefined);
 										}}
 									>
-										Turn off restore
+										Sign in manually
 									</Button>
 								</div>
-							</div>
-						) : (
-							<Button type="submit" disabled={pending} density="compact" hierarchy="primary">
-								Save settings
-							</Button>
-						)}
-					</form>
+							)}
+						</div>
+						<form
+							className={`${styles.preferences} ${styles.defaults}`}
+							onChange={() => {
+								requestDisable(undefined);
+								setNotice(undefined);
+							}}
+							onSubmit={(e) => {
+								e.preventDefault();
+								if (login || switching || pending) return;
+								const values = new FormData(e.currentTarget);
+								const size = String(values.get("size"));
+								const [width, height] = size.split(" × ").map(Number);
+								const settings = {
+									zoom: Number(values.get("zoom")),
+									restore: values.has("restore"),
+									remember: values.has("remember"),
+									viewport: size ? { width, height } : undefined,
+								};
+								if (data.settings.restore && !settings.restore) {
+									requestDisable(settings);
+									return;
+								}
+								void update({ action: "preferences", settings });
+							}}
+						>
+							<label>
+								New tab size
+								<select name="size" defaultValue={current}>
+									<option value="">Fit pane</option>
+									{current && !sizes.some((s) => dimensions(s) === current) && (
+										<option value={current}>{current}</option>
+									)}
+									{sizes.map((s, i) => (
+										<option
+											key={`${i < data.devices.length ? "custom" : "preset"}-${s.name}`}
+											value={dimensions(s)}
+										>
+											{s.name} · {dimensions(s)}
+										</option>
+									))}
+								</select>
+							</label>
+							<label>
+								Fit pane zoom
+								<select name="zoom" defaultValue={data.settings.zoom}>
+									{zooms.map((z) => (
+										<option key={z} value={Math.round(z * 100)}>
+											{Math.round(z * 100)}%
+										</option>
+									))}
+								</select>
+							</label>
+							<label>
+								<input type="checkbox" name="remember" defaultChecked={data.settings.remember} />
+								Remember browsing history
+							</label>
+							<label>
+								<input
+									ref={restoreField}
+									type="checkbox"
+									name="restore"
+									defaultChecked={data.settings.restore}
+								/>
+								Restore open tabs
+							</label>
+							{disabling ? (
+								<div className={styles.restoreWarning}>
+									<small role="alert">
+										Turning off restore clears saved tabs, pins and groups in every conversation in this
+										project. Open tabs and named workspaces stay available.
+									</small>
+									<div>
+										<Button
+											type="button"
+											hierarchy="secondary"
+											density="compact"
+											disabled={pending}
+											ref={cancelRestore}
+											onClick={cancelDisable}
+										>
+											Cancel
+										</Button>
+										<Button
+											type="button"
+											hierarchy="primary"
+											density="compact"
+											disabled={pending}
+											onClick={() => {
+												requestDisable(undefined);
+												void update({ action: "preferences", settings: disabling });
+											}}
+										>
+											Turn off restore
+										</Button>
+									</div>
+								</div>
+							) : (
+								<Button
+									type="submit"
+									disabled={pending || !!switching || login}
+									density="compact"
+									hierarchy="primary"
+								>
+									Save settings
+								</Button>
+							)}
+						</form>
+					</>
 				)}
 				{pending && !data && <p>Loading…</p>}
 				{notice &&

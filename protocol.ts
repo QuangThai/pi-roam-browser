@@ -59,7 +59,10 @@ export const parameters = {
 } as const;
 
 export const Device = obj({ name: str({ min: 1, max: 40 }), ...parameters.resize });
+const Engine = oneOf("chromium", "chrome");
+export type BrowserEngineName = Static<typeof Engine>;
 export const Preferences = obj({
+	engine: opt(Engine),
 	zoom: int({ min: 50, max: 200 }),
 	restore: bool(),
 	remember: bool(),
@@ -165,6 +168,8 @@ export const Workflow = obj({ name: workflowName, start: route, steps: arr(workf
 export type Workflow = Static<typeof Workflow>;
 export type RecordedTarget = { signature: string; tag: string; route?: string; selector?: string };
 export const Command = union([
+	obj({ action: lit("switchEngine"), engine: Engine }),
+	obj({ action: lit("manualLogin"), engine: Engine }),
 	obj({ action: lit("editGroup"), id: opt(tab.tab), name: workspaceName, color: groupColor, tabs: arr(tab.tab) }),
 	obj({ action: lit("collapseGroup"), id: tab.tab, collapsed: bool() }),
 	obj({ action: lit("ungroup"), id: tab.tab }),
@@ -294,6 +299,7 @@ export type DebugReport = {
 	loadMs?: number;
 };
 export type BrowserState = {
+	manualLogin?: BrowserEngineName;
 	tabsVersion?: string;
 	/** Only set on the wire when the viewer already has this exact ordered tab list. */
 	reuseTabs?: boolean;

@@ -1650,6 +1650,11 @@
 	margin-top: 10px;
 	justify-content: flex-end;
 }
+.defaults {
+	border-top: 1px solid var(--line);
+	padding-top: 1rem;
+	margin-top: 1rem;
+}
 .preferences {
 	grid-template-columns: minmax(0, 1fr);
 	display: grid;

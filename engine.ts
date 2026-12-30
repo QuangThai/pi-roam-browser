@@ -7,6 +7,7 @@ import { scanPage } from "./debug-scan.ts";
 import { profilePage } from "./performance-profile.ts";
 import {
 	type AgentEntry,
+	type BrowserEngineName,
 	type BrowserState,
 	type Command,
 	parameters,
@@ -82,7 +83,7 @@ class Project {
 	private readOnly = false;
 	private activityId = 0;
 	private logs = new Map<string, AgentEntry[]>();
-	private launch: () => Promise<BrowserContext>;
+	private launch: (engine: BrowserEngineName, manual: boolean) => Promise<BrowserContext>;
 	private idleMs: number;
 	private saved: SavedTabs;
 	private saving?: NodeJS.Timeout;
@@ -90,7 +91,7 @@ class Project {
 	private sweeping = false;
 
 	async sleepIdleTabs(now: number) {
-		if (this.sweeping) return;
+		if (this.sweeping || this.transition || this.manual) return;
 		this.sweeping = true;
 		try {
 			for (const group of this.groups.values()) {
@@ -123,7 +124,7 @@ class Project {
 		}
 	}
 
-	constructor(launch: () => Promise<BrowserContext>, idleMs: number, saved: SavedTabs) {
+	constructor(launch: Project["launch"], idleMs: number, saved: SavedTabs) {
 		this.launch = launch;
 		this.saved = saved;
 		this.idleMs = idleMs;
@@ -278,7 +279,7 @@ class Project {
 	}
 
 	private start() {
-		const starting = this.launch().then(
+		const starting = this.launch(this.saved.settings.engine ?? "chromium", false).then(
 			async (context) => {
 				// Controlled fields can update defaultValue on every edit. Remember only the edit, never its contents.
 				try {
@@ -306,6 +307,8 @@ class Project {
 			},
 			(error) => {
 				this.context = undefined;
+				if (this.saved.settings.engine === "chrome")
+					throw new Error("Google Chrome is unavailable on the Pi host.");
 				throw error;
 			},
 		);
@@ -357,7 +360,112 @@ class Project {
 		};
 	}
 
+	private manual?: BrowserContext;
+	private transition?: Promise<void>;
+	private requests = 0;
+	private shuttingDown = false;
+
+	async shutdown() {
+		this.shuttingDown = true;
+		await this.transition?.catch(() => {});
+		await this.manual?.close();
+		await this.close();
+	}
+
 	async run(scope: Scope, command: Command): Promise<Reply> {
+		if (this.shuttingDown) throw new Error("Browser is closing.");
+		if (this.transition && !scope.agent && command.action === "state") {
+			await this.transition.catch(() => {});
+			if (this.shuttingDown) throw new Error("Browser is closing.");
+		}
+		if (this.manual && !scope.agent && command.action === "state") {
+			const state = await this.state(
+				{ conversation: scope.conversation, tabs: [], agents: 0, busy: 0 },
+				undefined,
+				true,
+			);
+			return { state: { ...state, manualLogin: this.saved.settings.engine ?? "chromium" } };
+		}
+		if (this.manual || this.transition)
+			throw new Error("Browser paused. Close the sign-in window before using the browser.");
+		if (command.action === "manualLogin" || command.action === "switchEngine") {
+			if (scope.agent) throw new Error("Only the browser owner can change engines or sign in.");
+			if (this.requests || this.sweeping || this.closing)
+				throw new Error("Browser is busy. Finish the current action and try again.");
+			this.transition = this.handoff(scope.conversation, command.engine, command.action === "manualLogin");
+			try {
+				await this.transition;
+				return {};
+			} finally {
+				this.transition = undefined;
+			}
+		}
+		this.requests++;
+		try {
+			return await this.dispatch(scope, command);
+		} finally {
+			this.requests--;
+		}
+	}
+
+	private async handoff(conversation: string, engine: BrowserEngineName, manual: boolean) {
+		await this.saved.load();
+		const current = this.saved.settings.engine ?? "chromium";
+		if (manual && engine !== current) throw new Error("Browser changed. Reopen Settings.");
+		if (!manual && engine === current) return;
+		for (const group of this.groups.values()) {
+			if (group.conversation !== conversation && group.tabs.length)
+				throw new Error("Close browser tabs in other conversations in this project first.");
+			if (!this.saved.settings.restore && group.tabs.some((t) => t.url))
+				throw new Error("Enable Restore open tabs or close open pages first.");
+			if (group.tabs.some((t) => t instanceof Tab && (t.measuredSize || t.testView || t.arriving)))
+				throw new Error("Finish the current preview or navigation first.");
+		}
+		clearTimeout(this.timer);
+		try {
+			// Check the other binary and its own profile before closing the current one.
+			if (!manual) {
+				try {
+					const probe = await this.launch(engine, false);
+					await probe.close();
+				} catch {
+					throw new Error(
+						"Cannot start the selected browser. Check its installation and profile availability on the Pi host.",
+					);
+				}
+			}
+			this.controlVersion++;
+			this.access.abort(new Error("Browser under human control. Wait for the owner to resume."));
+			for (const group of this.groups.values()) this.snapshot(group, await group.active?.liveScroll());
+			// Require a durable snapshot before releasing the profile lock.
+			await this.saved.library(conversation, {
+				action: "preferences",
+				settings: { ...this.saved.settings, engine },
+			});
+			await this.close();
+			this.expired = false;
+			if (manual) {
+				try {
+					const window = await this.launch(engine, true);
+					this.manual = window;
+					window.on("close", () => {
+						if (this.manual === window) {
+							this.manual = undefined;
+							this.touch();
+						}
+					});
+				} catch {
+					throw new Error(
+						"Could not open a sign-in window. Check that the Pi host has a desktop and the profile is available.",
+					);
+				}
+			}
+		} finally {
+			if (!this.manual) this.touch();
+		}
+	}
+
+	private async dispatch(scope: Scope, command: Command): Promise<Reply> {
 		const { agent, conversation } = scope;
 		const { action } = command;
 		if (agent && !Object.hasOwn(parameters, action)) throw new Error("This action is reserved for the browser owner");
@@ -620,6 +728,16 @@ class Project {
 		}
 		if (library) {
 			if (this.closing) await this.closing;
+			if (command.action === "preferences") {
+				await this.saved.load();
+				// Engine changes must go through the exclusive profile handoff.
+				return {
+					library: await this.saved.library(conversation, {
+						...command,
+						settings: { ...command.settings, engine: this.saved.settings.engine },
+					}),
+				};
+			}
 			return { library: await this.saved.library(conversation, command) };
 		}
 		if (this.closing) await this.closing;
@@ -922,12 +1040,12 @@ export class BrowserEngine {
 		if (!project) {
 			const profile = join(this.root, createHash("sha256").update(scope.project).digest("hex"));
 			project = new Project(
-				() =>
-					this.chromium.launchPersistentContext(profile, {
-						channel: "chromium",
+				(engine, manual) =>
+					this.chromium.launchPersistentContext(engine === "chrome" ? `${profile}.chrome` : profile, {
+						channel: engine,
 						chromiumSandbox: true,
-						viewport,
-						headless: true,
+						viewport: manual ? null : viewport,
+						headless: !manual,
 					}),
 				this.idleMs,
 				new SavedTabs(`${profile}.tabs.json`),
@@ -940,7 +1058,7 @@ export class BrowserEngine {
 		await Promise.all([...this.projects.values()].map((project) => project.sleepIdleTabs(now)));
 	}
 	async close() {
-		await Promise.all([...this.projects.values()].map((project) => project.close()));
+		await Promise.all([...this.projects.values()].map((project) => project.shutdown()));
 		this.projects.clear();
 	}
 }

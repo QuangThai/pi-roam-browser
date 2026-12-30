@@ -335,3 +335,36 @@ async function compareSnapshot(name: string, png: Buffer) {
 		assert.fail(`Visual regression in ${file}`);
 	}
 }
+
+scenario("authentication", async ({ page }) => {
+	const { menu, button, pane } = ui(page);
+	await menu("Browser settings");
+	const dialog = pane.getByRole("dialog", { name: "Browser library" });
+	const engine = dialog.getByLabel("Browser engine");
+	assert.equal(await engine.inputValue(), "chromium");
+	await button("Sign in manually").click();
+	await button("Open sign-in window").waitFor();
+	assert.equal(await button("Save settings").isDisabled(), true);
+	await page.keyboard.press("Escape");
+	await button("Sign in manually").waitFor();
+	await engine.selectOption("chrome");
+	await button("Switch browser").waitFor();
+	await button("Cancel").click();
+	assert.equal(await engine.inputValue(), "chromium");
+	if (process.env.PI_BROWSER_DESKTOP_TEST === "1") {
+		await engine.selectOption("chrome");
+		await button("Switch browser").click();
+		await dialog.waitFor({ state: "detached" });
+		await button("Resume").waitFor();
+		await waitForFit(page);
+		await menu("Browser settings");
+		assert.equal(await engine.inputValue(), "chrome");
+		await button("Sign in manually").click();
+		await button("Open sign-in window").click();
+		await pane.getByRole("heading", { name: "Manual sign-in (Pi paused)" }).waitFor();
+		assert.equal(await button("Resume").count(), 0);
+		assert.equal(await pane.getByRole("img", { name: "Browser page" }).count(), 0);
+		assert.equal(await pane.getByRole("combobox", { name: "Address" }).count(), 0);
+		assert.equal(await pane.locator("li[data-active]").count(), 0);
+	}
+});

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Choose bundled Chromium or installed Google Chrome with separate project profiles, and sign in through a dedicated window on the Pi host. Browser tools stay paused until the owner resumes.
+
 ## [1.1.0]
 
 Includes the improvements listed under 1.1.0-rc.1 and the following fix.

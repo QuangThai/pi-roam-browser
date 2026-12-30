@@ -23,6 +23,7 @@ export async function fixture(t: TestContext, idle?: number) {
 	const engine = start();
 	const server = createServer((req, res) => {
 		requests.push(req.url);
+		if (req.url === "/manual-test") res.setHeader("Set-Cookie", "sample=fixture; Max-Age=600; SameSite=Lax");
 		if (req.url?.startsWith("/missing-asset")) {
 			res.writeHead(404);
 			res.end("missing");

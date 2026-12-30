@@ -1240,3 +1240,47 @@ it("keeps the before pictures while the dialog is closed, and refuses them for a
 	await click("Discard before");
 	await page.screen.findByRole("button", { name: "Capture before" });
 });
+
+it("confirms engine and login actions separately and keeps failed choices available", async () => {
+	stubDialogs();
+	const actions: Command[] = [];
+	page.render(
+		<LibraryDialog
+			initial="Settings"
+			tabs={initial.tabs}
+			tab={initial.tabs[0]}
+			close={() => {}}
+			visit={() => {}}
+			apply={() => {}}
+			run={async (command) => {
+				if (command.action === "library")
+					return {
+						library: {
+							bookmarks: [],
+							history: [],
+							devices: [],
+							settings: { zoom: 100, restore: true, remember: true },
+						},
+					};
+				actions.push(command);
+				throw Error("Unavailable on host");
+			}}
+		/>,
+	);
+	const engine = await page.screen.findByLabelText("Browser engine");
+	await page.user.selectOptions(engine, "chrome");
+	await click("Cancel");
+	await click("Sign in manually");
+	assert.deepEqual(actions, []);
+	await click("Open sign-in window");
+	await page.screen.findByRole("alert");
+	await click("Cancel");
+	await page.user.selectOptions(engine, "chrome");
+	await click("Switch browser");
+	await page.screen.findByRole("alert");
+	assert.deepEqual(actions, [
+		{ action: "manualLogin", engine: "chromium" },
+		{ action: "switchEngine", engine: "chrome" },
+	]);
+	assert.equal((engine as HTMLSelectElement).value, "chrome");
+});

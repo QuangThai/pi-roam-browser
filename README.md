@@ -12,6 +12,14 @@ Open a real Chromium tab beside your Pi Roam conversation. Ask Pi to try a workf
 
 Version 1.1.0 improves keyboard focus, narrow panes, tab switching, recovery after a failed save and multi-size testing. See the [changelog](CHANGELOG.md) and [verification guide](docs/e2e-coverage.md). The version shown in **More → Browser settings** identifies the running build. The main branch can differ from the packaged release.
 
+## Browser engine and manual sign-in
+
+In **More ? Browser settings**, select **Chromium** (default) or **Google Chrome**, then confirm **Switch browser**. Install Chrome on the computer running Pi before selecting it. The initial setup still needs the bundled Chromium. The choice is saved for this project. Each engine keeps a different plugin-owned profile. Switching back reuses the original profile. Bookmarks and tab addresses belong to the project, not to an engine.
+
+To sign in, choose **Sign in manually ? Open sign-in window**. A blank window opens on the computer running Pi, which needs an interactive desktop. Type the site address in that window and verify the origin before entering credentials. Close all its windows to return to the pane. The browser tools stay paused until you choose **Resume**. Only persistent site data is expected to survive this handoff. Some providers restrict automated browsers or require a fresh login.
+
+Save work first. Both actions reload tabs and can discard unsent forms and page history. Close tabs in other conversations in this project first. Enable **Restore open tabs** or close open pages before starting. A missing Chrome installation leaves the existing browser intact. If Chrome becomes unavailable later, use **Use Chromium** in the pane.
+
 ## Install
 
 In **Plugins → Add plugin**, paste the following source, review it and install:

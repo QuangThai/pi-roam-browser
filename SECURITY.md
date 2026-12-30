@@ -84,3 +84,9 @@ When restore is enabled, open web tabs are saved so they can reopen. The file co
 While an empty tab shows, the server requests the front page of a fixed list of local development ports every three seconds. Only the owner's pane can ask for this, not an agent.
 
 **Open in your browser** loads the page's address in your own browser, with your own sign-ins. Pi may have chosen that address, so check it before opening it.
+
+## Desktop sign-in
+
+Only the owner can change engines or open a sign-in window. The plugin launches the chosen browser with its sandbox enabled and a plugin-owned profile. It closes the in-app context before opening the same profile on the Pi host. The sign-in window is not attached to the pane's tab tracker, recording, diagnostics or screencast. Project browser commands are blocked during sign-in except for owner status polls. Closing the window leaves human takeover in effect until Resume in the running plugin.
+
+Use a trusted desktop. Someone at that computer can see and operate the window. The browser is still launched by Playwright. Browser takeover does not restrict other tools, screen capture by the OS or other software. Project conversations can use the signed-in profile after Resume. Restarting the plugin resets its in-memory controls. Session cookies may expire when a window closes. No data is imported from a personal Chrome profile.

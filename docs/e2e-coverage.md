@@ -1,11 +1,16 @@
 # Browser test coverage
 
+## Desktop profile checks
+
+Set `PI_BROWSER_DESKTOP_TEST=1` on a trusted, interactive machine with Google Chrome installed to run the engine login tests against both real channels. The desktop tests briefly open windows with temporary profiles and use only the local fixture. The default backend run substitutes headless Chromium for the desktop launches while exercising the same owner checks and profile lifecycle. For focused UI validation set `PI_BROWSER_SCENARIOS=authentication` and run `npm run test:e2e`. Unset both variables afterwards. These cases do not verify third-party login or CAPTCHA acceptance.
+
 ## Round 38 · Independent release scenarios
 
 Run `npm run test:e2e` from the checkout or `npm run test:release` to stage and test the complete archive. Each case owns a loopback fixture, a disposable Pi Roam home, a scripted provider, a private test project and Chromium. Cases run serially. The complete release also runs the original connected journey. No case needs state produced by a previous case. The per-case Node timeout remains 120s.
 
 | Selector | Independently verified behavior |
 | --- | --- |
+| authentication | Confirm manual login, dismiss with Escape, cancel engine selection and check the current engine. Desktop mode also switches to installed Chrome and verifies the private sign-in screen. |
 | navigation | Click a guest link, go back and forward, check the address and fixture requests |
 | tabs | Create, pin, unpin, middle-click to close, reopen with Alt+Shift+T |
 | recovery | Bookmark a page, restart the disposable host, sign in again as its owner, inspect the restored URL and bookmark |
