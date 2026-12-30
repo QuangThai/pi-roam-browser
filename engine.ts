@@ -675,14 +675,15 @@ class Project {
 			}
 			const reopened = await group.opening;
 			signal?.throwIfAborted();
-			if ((!first || reopened) && (action === "new" || (action === "navigate" && !group.active)))
+			const next = command.action === "openLink" ? this.linkCommand(group, command.url) : command;
+			if ((!first || reopened) && (next.action === "new" || (next.action === "navigate" && !group.active)))
 				await this.create(group);
 			signal?.throwIfAborted();
-			if (!group.active && group.tabs.length && action !== "switch" && action !== "close")
+			if (!group.active && group.tabs.length && next.action !== "switch" && next.action !== "close")
 				await this.fallback(group);
 			signal?.throwIfAborted();
 			if (!poll) group.active?.interact();
-			return await this.act(group, command, scope.folder, signal);
+			return await this.act(group, next, scope.folder, signal);
 		} finally {
 			if (agent) group.agents--;
 			if (!poll) group.busy--;
@@ -690,6 +691,15 @@ class Project {
 			// from an operation that was still in flight when the user took over.
 			signal?.throwIfAborted();
 		}
+	}
+
+	// Resolve chat and terminal links against live tabs, not the pane's last poll.
+	private linkCommand(group: Group, destination: string): Command {
+		const url = new URL(destination).href;
+		const current = group.active?.describe(false).url;
+		const match = current === url ? group.active : group.tabs.find((tab) => tab.describe(false).url === url);
+		if (match) return { action: "switch", tab: match.id };
+		return { action: current === "about:blank" ? "navigate" : "new", url };
 	}
 
 	private async fallback(group: Group) {

@@ -4,7 +4,7 @@ import type { BrowserState, Command, Reply, Viewport } from "./protocol.ts";
 export type Run = (command: Command) => Promise<Reply>;
 export type Act = (command: Command, done?: (reply: Reply) => void, failed?: (reason: unknown) => void) => void;
 
-const loads: Command["action"][] = ["new", "navigate", "back", "forward", "reload"];
+const loads: Command["action"][] = ["new", "openLink", "navigate", "back", "forward", "reload"];
 
 export function useBrowser(run: Run) {
 	const pane = useRef<HTMLDivElement>(null);

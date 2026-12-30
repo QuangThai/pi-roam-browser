@@ -235,6 +235,7 @@ export const Command = union([
 	obj({ action: lit("agentControl"), readOnly: opt(bool()), clear: opt(bool()) }),
 	obj({ action: lit("reload"), ...parameters.reload }),
 	obj({ action: lit("new"), ...parameters.new }),
+	obj({ action: lit("openLink"), url }),
 	obj({ action: lit("navigate"), ...parameters.navigate }),
 	obj({ action: lit("moveTab"), ...tab, target: tab.tab }),
 	obj({ action: lit("switch"), ...parameters.switch }),

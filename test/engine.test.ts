@@ -23,6 +23,30 @@ async function until(state: () => Promise<BrowserState>, matches: (snapshot: Bro
 	assert.fail(`Timed out waiting for browser state: ${JSON.stringify({ ...snapshot, frame: !!snapshot.frame })}`);
 }
 
+test("chat and terminal links reuse the blank tab or focus an exact URL without reloading", async (t) => {
+	const { human, state, url } = await fixture(t);
+	const blank = await state();
+	const link = { action: "openLink", url: `${url}preview?q=test#one` } as const;
+	await human(link);
+	const first = await state();
+	assert.equal(first.active, blank.active);
+	assert.deepEqual(
+		first.tabs.map((tab) => tab.url),
+		[link.url],
+	);
+	await human({ action: "evaluate", script: "document.title = 'Unsaved'" });
+	await human({ ...link, url: `${url}preview?q=test#two` });
+	assert.notEqual((await state()).active, first.active);
+	await human(link);
+	await human(link);
+	const focused = await state();
+	assert.equal(focused.active, first.active);
+	assert.equal(focused.tabs.length, 2);
+	assert.equal((await human({ action: "evaluate", script: "document.title" })).result, "Unsaved");
+	await human({ action: "new", url: link.url });
+	assert.equal((await state()).tabs.length, 3);
+});
+
 test("pane measurements resize automatic tabs without taking over or replacing an agent's viewport", async (t) => {
 	const { human, run, evaluate } = await fixture(t);
 	const pane = { width: 509, height: 714 };

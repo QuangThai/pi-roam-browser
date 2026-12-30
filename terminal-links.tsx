@@ -111,7 +111,7 @@ export function useTerminalLinks(
 	ready: boolean,
 	act: Act,
 ) {
-	const visit = useEffectEvent((url: string) => act({ action: "new", url }));
+	const visit = useEffectEvent((url: string) => act({ action: "openLink", url }));
 	useEffect(() => {
 		const frame = pane.current?.closest("[data-coding-session]");
 		if (!frame || !ready || !conversation) return;
